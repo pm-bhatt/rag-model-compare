@@ -13,7 +13,7 @@ import type {
   ComparisonMetrics,
 } from '@/types/rag-comparison';
 import { formatCost, formatTime, formatTokens, formatPercentage } from '@/lib/utils/formatters';
-import { getModelPricing, getContextWindowSize } from '@/lib/constants/models';
+import { getInferencePricing, getInferenceContextWindow } from '@/lib/constants/inference-models';
 import { getOllamaModelConfig } from '@/lib/constants/ollama-models';
 
 /**
@@ -780,7 +780,7 @@ export function calculateCostBreakdown(
   outputTokens: number,
   includeEmbedding: boolean = false
 ): import('@/types/rag-comparison').CostBreakdown {
-  const pricing = getModelPricing(modelId);
+  const pricing = getInferencePricing(modelId);
   
   if (!pricing) {
     return {
@@ -828,7 +828,7 @@ export function calculateContextWindowBreakdown(
   tokensUsed: number
 ): import('@/types/rag-comparison').ContextWindowBreakdown {
   // Try to get context window size from standard models first
-  let contextWindowSize = getContextWindowSize(modelId);
+  let contextWindowSize = getInferenceContextWindow(modelId);
   
   // If not found, check Ollama models
   if (contextWindowSize === 0) {
