@@ -13,7 +13,7 @@ import type {
   ComparisonMetrics,
 } from '@/types/rag-comparison';
 import { formatCost, formatTime, formatTokens, formatPercentage } from '@/lib/utils/formatters';
-import { getInferencePricing, getInferenceContextWindow } from '@/lib/constants/inference-models';
+import { getEffectiveInferencePricing, getInferenceContextWindow } from '@/lib/constants/inference-models';
 import { getOllamaModelConfig } from '@/lib/constants/ollama-models';
 
 /**
@@ -780,7 +780,7 @@ export function calculateCostBreakdown(
   outputTokens: number,
   includeEmbedding: boolean = false
 ): import('@/types/rag-comparison').CostBreakdown {
-  const pricing = getInferencePricing(modelId);
+  const { pricing } = getEffectiveInferencePricing(modelId, inputTokens);
   
   if (!pricing) {
     return {
@@ -818,9 +818,9 @@ export function calculateCostBreakdown(
  *
  * @example
  * ```typescript
- * const context = calculateContextWindowBreakdown('gpt-4-turbo', 50000);
- * console.log(context.percentageUsed); // 39.06 (50000/128000)
- * console.log(context.tokensRemaining); // 78000
+ * const context = calculateContextWindowBreakdown('claude:claude-opus-5', 50000);
+ * console.log(context.percentageUsed); // 5 (50000/1000000)
+ * console.log(context.tokensRemaining); // 950000
  * ```
  */
 export function calculateContextWindowBreakdown(
