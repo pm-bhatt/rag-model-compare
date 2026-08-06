@@ -26,6 +26,9 @@ yarn-error.log*
 .env*.local
 .env
 
+# LLM planning scratch (never committed — see ~/.claude/CLAUDE.md §8 doc contract)
+/docs-wip/
+
 # vercel
 .vercel
 
