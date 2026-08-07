@@ -4,6 +4,7 @@ import {
   CLAUDE_VERTEX_MODELS,
   GEMINI_VERTEX_MODELS,
   getInferencePricing,
+  formatModelDisplayName,
 } from '@/lib/constants/inference-models';
 
 export interface InferenceModelSelectorProps {
@@ -42,17 +43,17 @@ export default function InferenceModelSelector({
                  transition-all duration-200 appearance-none cursor-pointer"
     >
       <optgroup label="Claude (Vertex AI)">
-        {Object.entries(CLAUDE_VERTEX_MODELS).map(([id, config]) => (
+        {Object.entries(CLAUDE_VERTEX_MODELS).map(([id]) => (
           <option key={`claude:${id}`} value={`claude:${id}`}>
-            {config.name}
+            {formatModelDisplayName(`claude:${id}`)}
             {priceSuffix(`claude:${id}`)}
           </option>
         ))}
       </optgroup>
       <optgroup label="Gemini (Vertex AI)">
-        {Object.entries(GEMINI_VERTEX_MODELS).map(([id, config]) => (
+        {Object.entries(GEMINI_VERTEX_MODELS).map(([id]) => (
           <option key={`gemini:${id}`} value={`gemini:${id}`}>
-            {config.name}
+            {formatModelDisplayName(`gemini:${id}`)}
             {priceSuffix(`gemini:${id}`)}
           </option>
         ))}
@@ -61,7 +62,7 @@ export default function InferenceModelSelector({
         <optgroup label="Ollama (local)">
           {ollamaModels.map((name) => (
             <option key={`ollama:${name}`} value={`ollama:${name}`}>
-              {name} — free (local)
+              {formatModelDisplayName(`ollama:${name}`)} — free (local)
             </option>
           ))}
         </optgroup>
