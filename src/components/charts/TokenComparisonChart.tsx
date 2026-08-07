@@ -19,8 +19,8 @@ export interface TokenComparisonChartProps {
  */
 const COLORS = {
   rag: '#3B82F6',      // Blue
-  hybrid: '#10B981',   // Green
-  direct: '#F59E0B',   // Orange
+  directA: '#10B981',  // Green
+  directB: '#F59E0B',  // Orange
 };
 
 /**
@@ -52,23 +52,23 @@ export function TokenComparisonChart({ data }: TokenComparisonChartProps) {
     });
   }
 
-  if (data.hybrid) {
+  if (data.directA) {
     tokenData.push({
-      label: 'Hybrid',
-      avgTokens: data.hybrid.avgTokens,
-      totalTokens: data.hybrid.totalTokens,
-      color: COLORS.hybrid,
-      queryCount: data.hybrid.queryCount,
+      label: 'Direct A',
+      avgTokens: data.directA.avgTokens,
+      totalTokens: data.directA.totalTokens,
+      color: COLORS.directA,
+      queryCount: data.directA.queryCount,
     });
   }
 
-  if (data.direct) {
+  if (data.directB) {
     tokenData.push({
-      label: 'Direct',
-      avgTokens: data.direct.avgTokens,
-      totalTokens: data.direct.totalTokens,
-      color: COLORS.direct,
-      queryCount: data.direct.queryCount,
+      label: 'Direct B',
+      avgTokens: data.directB.avgTokens,
+      totalTokens: data.directB.totalTokens,
+      color: COLORS.directB,
+      queryCount: data.directB.queryCount,
     });
   }
 

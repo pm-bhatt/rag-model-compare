@@ -5,6 +5,7 @@ import { useState, useEffect } from 'react';
 type HistoryRange = 'last10' | 'all';
 import { RAGResult, DirectResult } from '@/types/rag-comparison';
 import { QueryHistoryItem } from '@/types/tabs';
+import { migrateHistoryItem } from '@/hooks/useQueryHistory';
 import { MetricsTabProvider } from '@/contexts/MetricsTabContext';
 import { RagSection } from '@/components/results/RagSection';
 import { DirectSection } from '@/components/results/DirectSection';
@@ -73,11 +74,14 @@ export function PerformanceTab({
       const stored = localStorage.getItem('queryHistory');
       if (stored) {
         const parsed = JSON.parse(stored);
-        // Convert timestamp strings back to Date objects
-        const history = parsed.map((item: any) => ({
-          ...item,
-          timestamp: new Date(item.timestamp),
-        }));
+        // Migrate old field names (v1/v2 → v3), then convert timestamp strings back to Date objects
+        const history = parsed.map((item: Record<string, unknown>) => {
+          const migrated = migrateHistoryItem(item);
+          return {
+            ...migrated,
+            timestamp: new Date(migrated.timestamp as unknown as string),
+          };
+        });
         setQueryHistory(history);
       }
     } catch (error) {
@@ -98,10 +102,8 @@ export function PerformanceTab({
       if (historyItem) {
         setDisplayedResults({
           rag: historyItem.ragResult,
-          // field names migrate in a later task
-          directA: historyItem.hybridResult,
-          // field names migrate in a later task
-          directB: historyItem.directResult,
+          directA: historyItem.directAResult,
+          directB: historyItem.directBResult,
         });
       }
     }

@@ -19,8 +19,8 @@ export interface TimingComparisonChartProps {
  */
 const COLORS = {
   rag: '#3B82F6',        // Blue
-  hybrid: '#10B981',     // Green
-  direct: '#F59E0B',     // Orange
+  directA: '#10B981',    // Green
+  directB: '#F59E0B',    // Orange
 };
 
 /**
@@ -29,7 +29,7 @@ const COLORS = {
  * Features:
  * - Shows average response times
  * - All approaches use single bars for total time
- * - Direct/Hybrid/Ollama show generation time
+ * - Direct A/Direct B show generation time
  * - RAG shows actual measured total time (not additive)
  * - Responsive design
  */
@@ -49,19 +49,19 @@ export function TimingComparisonChart({ data }: TimingComparisonChartProps) {
     });
   }
 
-  if (data.hybrid) {
+  if (data.directA) {
     timingData.push({
-      label: 'Hybrid',
-      totalTime: data.hybrid.avgTime,
-      color: COLORS.hybrid,
+      label: 'Direct A',
+      totalTime: data.directA.avgTime,
+      color: COLORS.directA,
     });
   }
 
-  if (data.direct) {
+  if (data.directB) {
     timingData.push({
-      label: 'Direct',
-      totalTime: data.direct.avgTime,
-      color: COLORS.direct,
+      label: 'Direct B',
+      totalTime: data.directB.avgTime,
+      color: COLORS.directB,
     });
   }
 
@@ -154,16 +154,16 @@ export function TimingComparisonChart({ data }: TimingComparisonChartProps) {
               <span className="text-unkey-gray-300">RAG</span>
             </div>
           )}
-          {data.hybrid && (
+          {data.directA && (
             <div className="flex items-center gap-2">
-              <div className="w-3 h-3 rounded-full" style={{ backgroundColor: COLORS.hybrid }} />
-              <span className="text-unkey-gray-300">Hybrid</span>
+              <div className="w-3 h-3 rounded-full" style={{ backgroundColor: COLORS.directA }} />
+              <span className="text-unkey-gray-300">Direct A</span>
             </div>
           )}
-          {data.direct && (
+          {data.directB && (
             <div className="flex items-center gap-2">
-              <div className="w-3 h-3 rounded-full" style={{ backgroundColor: COLORS.direct }} />
-              <span className="text-unkey-gray-300">Direct</span>
+              <div className="w-3 h-3 rounded-full" style={{ backgroundColor: COLORS.directB }} />
+              <span className="text-unkey-gray-300">Direct B</span>
             </div>
           )}
         </div>

@@ -19,8 +19,8 @@ export interface CostComparisonChartProps {
  */
 const COLORS = {
   rag: '#3B82F6',      // Blue
-  hybrid: '#10B981',   // Green
-  direct: '#F59E0B',   // Orange
+  directA: '#10B981',  // Green
+  directB: '#F59E0B',  // Orange
 };
 
 /**
@@ -55,24 +55,24 @@ export function CostComparisonChart({ data }: CostComparisonChartProps) {
     });
   }
 
-  if (data.hybrid) {
+  if (data.directA) {
     costData.push({
-      label: 'Hybrid',
-      avgCost: data.hybrid.avgCost,
-      totalCost: data.hybrid.totalCost,
-      color: COLORS.hybrid,
-      queryCount: data.hybrid.queryCount,
+      label: 'Direct A',
+      avgCost: data.directA.avgCost,
+      totalCost: data.directA.totalCost,
+      color: COLORS.directA,
+      queryCount: data.directA.queryCount,
       isFree: false,
     });
   }
 
-  if (data.direct) {
+  if (data.directB) {
     costData.push({
-      label: 'Direct',
-      avgCost: data.direct.avgCost,
-      totalCost: data.direct.totalCost,
-      color: COLORS.direct,
-      queryCount: data.direct.queryCount,
+      label: 'Direct B',
+      avgCost: data.directB.avgCost,
+      totalCost: data.directB.totalCost,
+      color: COLORS.directB,
+      queryCount: data.directB.queryCount,
       isFree: true,
     });
   }
@@ -290,11 +290,11 @@ export function CostComparisonChart({ data }: CostComparisonChartProps) {
         </div>
       </div>
 
-      {/* Cost savings note if Direct (Ollama) is present */}
-      {data.direct && paidCosts.length > 0 && (
+      {/* Cost savings note if Direct B (Ollama) is present */}
+      {data.directB && paidCosts.length > 0 && (
         <div className="mt-4 pt-4 border-t border-unkey-gray-700">
           <div className="text-xs text-unkey-gray-300 text-center">
-            💡 Direct approach runs locally via Ollama and has no API costs
+            💡 Direct B runs locally via Ollama and has no API costs
           </div>
         </div>
       )}

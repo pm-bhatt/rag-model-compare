@@ -1,6 +1,6 @@
 import { CostBreakdown } from '@/types/rag-comparison';
 import { formatCost } from '@/lib/utils/formatters';
-import { getPricingMetadata, getEffectivePricing, getContextWindowSize, LONG_CONTEXT_THRESHOLD } from '@/lib/constants/models';
+import { getInferencePricing, getEffectiveInferencePricing, getInferenceContextWindow } from '@/lib/constants/inference-models';
 
 interface CostBreakdownViewProps {
   cost: CostBreakdown;
@@ -12,14 +12,17 @@ interface CostBreakdownViewProps {
 }
 
 export function CostBreakdownView({ cost, tokens, modelId }: CostBreakdownViewProps) {
-  // Get pricing metadata if modelId is provided (OpenAI only)
-  const pricingMetadata = modelId ? getPricingMetadata(modelId) : undefined;
-  
-  // Get effective pricing tier based on input tokens (OpenAI only)
-  const { pricing: effectivePricing, isLongContext } = modelId
-    ? getEffectivePricing(modelId, tokens.totalInput)
-    : { pricing: undefined, isLongContext: false };
-  
+  // Get base pricing (source/verification metadata lives on the pricing record itself)
+  const pricing = modelId ? getInferencePricing(modelId) : undefined;
+
+  // Get effective pricing tier based on input tokens
+  const { pricing: effectivePricing, isLongContext, threshold } = modelId
+    ? getEffectiveInferencePricing(modelId, tokens.totalInput)
+    : { pricing: undefined, isLongContext: false, threshold: undefined };
+
+  // Qualified model ids are "<provider>:<modelId>" (see QUALIFIED_MODEL_ID_REGEX)
+  const providerLabel = modelId?.split(':')[0] ?? '';
+
   // Calculate rates per 1M tokens for display (multiply by 1000 from per 1K base)
   const inputRatePer1M = tokens.totalInput > 0
     ? (cost.inputCost / tokens.totalInput) * 1000000
@@ -38,7 +41,7 @@ export function CostBreakdownView({ cost, tokens, modelId }: CostBreakdownViewPr
   return (
     <div className="space-y-4">
       {/* Pricing Model Note */}
-      {pricingMetadata && modelId && (
+      {pricing && modelId && (
         <div className="bg-blue/10 rounded-unkey-md p-3 border border-blue/30">
           <div className="flex items-start gap-2">
             <svg className="w-4 h-4 text-blue flex-shrink-0 mt-0.5" fill="currentColor" viewBox="0 0 20 20">
@@ -47,7 +50,7 @@ export function CostBreakdownView({ cost, tokens, modelId }: CostBreakdownViewPr
             <p className="text-xs text-blue-200">
               <strong>Pricing Model:</strong> Costs calculated using{' '}
               <span className="font-semibold text-white">
-                {modelId} ({getContextWindowSize(modelId).toLocaleString()} token context)
+                {modelId} ({getInferenceContextWindow(modelId).toLocaleString()} token context)
               </span>
               {effectivePricing && (
                 <span>
@@ -208,7 +211,7 @@ export function CostBreakdownView({ cost, tokens, modelId }: CostBreakdownViewPr
       </div>
 
       {/* Pricing Source Info */}
-      {pricingMetadata && (
+      {pricing && (
         <div className="bg-unkey-gray-850 rounded-unkey-md p-3 border border-unkey-gray-700">
           <div className="flex items-start gap-2">
             <svg className="w-4 h-4 text-unkey-gray-400 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -218,23 +221,23 @@ export function CostBreakdownView({ cost, tokens, modelId }: CostBreakdownViewPr
               <p>
                 <strong className="text-unkey-gray-300">Pricing Source:</strong>{' '}
                 <a
-                  href={pricingMetadata.sourceUrl}
+                  href={pricing.sourceUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="text-unkey-teal-400 hover:text-unkey-teal-300 underline"
                 >
-                  {pricingMetadata.provider.charAt(0).toUpperCase() + pricingMetadata.provider.slice(1)} Official Pricing
+                  {providerLabel.charAt(0).toUpperCase() + providerLabel.slice(1)} Official Pricing
                 </a>
               </p>
               <p>
                 <strong className="text-unkey-gray-300">Last Updated:</strong>{' '}
-                {new Date(pricingMetadata.lastUpdated).toLocaleDateString('en-US', {
+                {new Date(pricing.lastVerified).toLocaleDateString('en-US', {
                   year: 'numeric',
                   month: 'long',
                   day: 'numeric'
                 })}
               </p>
-              {effectivePricing && (
+              {effectivePricing && threshold !== undefined && (
                 <p>
                   <strong className="text-unkey-gray-300">Pricing Tier:</strong>{' '}
                   <span className={isLongContext ? 'text-orange-400' : 'text-unkey-teal-400'}>
@@ -242,13 +245,12 @@ export function CostBreakdownView({ cost, tokens, modelId }: CostBreakdownViewPr
                   </span>
                   {' '}
                   ({tokens.totalInput.toLocaleString()} input tokens
-                  {isLongContext ? ` ≥ ${LONG_CONTEXT_THRESHOLD.toLocaleString()}` : ` < ${LONG_CONTEXT_THRESHOLD.toLocaleString()}`})
+                  {isLongContext ? ` ≥ ${threshold.toLocaleString()}` : ` < ${threshold.toLocaleString()}`})
                 </p>
               )}
               {effectivePricing && (
                 <p className="text-unkey-gray-500">
                   Rates: ${effectivePricing.input.toFixed(2)}/1M input, ${effectivePricing.output.toFixed(2)}/1M output
-                  {effectivePricing.cachedInput && `, $${effectivePricing.cachedInput.toFixed(2)}/1M cached`}
                 </p>
               )}
             </div>

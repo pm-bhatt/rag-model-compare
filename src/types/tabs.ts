@@ -49,10 +49,10 @@ export interface QueryHistoryItem {
   timestamp: Date;
   /** RAG pipeline result */
   ragResult: any; // Using any to avoid circular dependencies
-  /** Hybrid pipeline result (uses direct context with RAG data when needed) */
-  hybridResult: any;
-  /** Direct pipeline result (via Ollama) */
-  directResult?: any;
+  /** Direct A pipeline result (full document context, Model A) */
+  directAResult: any;
+  /** Direct B pipeline result (full document context, Model B) */
+  directBResult?: any;
 }
 
 /**

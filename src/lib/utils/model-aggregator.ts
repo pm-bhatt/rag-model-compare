@@ -5,8 +5,7 @@
 
 import { QueryHistoryItem } from '@/types/tabs';
 import { RAGResult, DirectResult } from '@/types/rag-comparison';
-import { OllamaResult } from '@/types/ollama';
-import { SUPPORTED_MODELS } from '@/lib/constants/models';
+import { formatModelDisplayName } from '@/lib/constants/inference-models';
 
 /**
  * Aggregated metrics for a single model across all pipelines
@@ -51,24 +50,10 @@ interface ModelUsage {
 }
 
 /**
- * Check if a model is a pricing model (OpenAI API model)
- * Pricing models should be excluded from the Model Comparison chart
- * as they are not local inference models
- */
-function isPricingModel(modelName: string): boolean {
-  return modelName in SUPPORTED_MODELS;
-}
-
-/**
  * Extract model usage from RAG result
  */
 function extractRAGModelUsage(result: RAGResult): ModelUsage | null {
   if (!result || !result.model || !result.metrics) {
-    return null;
-  }
-
-  // Skip pricing models (OpenAI API models)
-  if (isPricingModel(result.model)) {
     return null;
   }
 
@@ -77,7 +62,7 @@ function extractRAGModelUsage(result: RAGResult): ModelUsage | null {
   const totalTime = result.metrics.breakdown?.timing.totalTime ?? result.metrics.retrievalTime;
 
   return {
-    model: result.model,
+    model: formatModelDisplayName(result.model),
     time: totalTime,
     tokens: result.metrics.tokens,
     cost: result.metrics.cost,
@@ -86,20 +71,15 @@ function extractRAGModelUsage(result: RAGResult): ModelUsage | null {
 }
 
 /**
- * Extract model usage from Hybrid result
+ * Extract model usage from Direct A result (full document context, Model A)
  */
-function extractHybridModelUsage(result: DirectResult): ModelUsage | null {
+function extractDirectAModelUsage(result: DirectResult): ModelUsage | null {
   if (!result || !result.model || !result.metrics) {
     return null;
   }
 
-  // Skip pricing models (OpenAI API models)
-  if (isPricingModel(result.model)) {
-    return null;
-  }
-
   return {
-    model: result.model,
+    model: formatModelDisplayName(result.model),
     time: result.metrics.generationTime,
     tokens: result.metrics.tokens,
     cost: result.metrics.cost,
@@ -108,18 +88,18 @@ function extractHybridModelUsage(result: DirectResult): ModelUsage | null {
 }
 
 /**
- * Extract model usage from Direct result (via Ollama)
+ * Extract model usage from Direct B result (full document context, Model B)
  */
-function extractDirectModelUsage(result: OllamaResult): ModelUsage | null {
+function extractDirectBModelUsage(result: DirectResult): ModelUsage | null {
   if (!result || !result.model || !result.metrics) {
     return null;
   }
 
   return {
-    model: result.model,
+    model: formatModelDisplayName(result.model),
     time: result.metrics.generationTime,
     tokens: result.metrics.tokens,
-    cost: result.metrics.cost, // Always $0 for Ollama
+    cost: result.metrics.cost, // $0 for local Ollama models; real cost for Vertex Claude/Gemini
     contextUsage: result.metrics.contextWindowUsage ?? 0,
   };
 }
@@ -128,23 +108,24 @@ function extractDirectModelUsage(result: OllamaResult): ModelUsage | null {
  * Aggregate query results by inference model
  *
  * Groups all query results by the model used, calculating aggregate metrics
- * for each model across all pipelines (RAG, Hybrid, Direct).
- * 
+ * for each model across all pipelines (RAG, Direct A, Direct B).
+ *
  * If the same model is used in multiple pipelines for a single query,
  * each usage is counted separately in the aggregation.
- * 
+ *
  * @param history - Array of query history items to aggregate
- * @returns Object mapping model names to their aggregated metrics
- * 
+ * @returns Object mapping display-formatted model names (via formatModelDisplayName)
+ *   to their aggregated metrics
+ *
  * @example
  * ```typescript
  * const history = getQueryHistory();
  * const modelMetrics = aggregateByModel(history);
- * 
- * // Access metrics for a specific model
- * const gpt4Metrics = modelMetrics['gpt-4o'];
- * console.log(`GPT-4o average time: ${gpt4Metrics.avgTime}ms`);
- * console.log(`GPT-4o total cost: $${gpt4Metrics.totalCost}`);
+ *
+ * // Access metrics for a specific model (keyed by display name, not qualified id)
+ * const claudeMetrics = modelMetrics['Claude Opus 5'];
+ * console.log(`Average time: ${claudeMetrics.avgTime}ms`);
+ * console.log(`Total cost: $${claudeMetrics.totalCost}`);
  * ```
  */
 export function aggregateByModel(history: QueryHistoryItem[]): ModelAggregationResult {
@@ -165,23 +146,23 @@ export function aggregateByModel(history: QueryHistoryItem[]): ModelAggregationR
       modelUsages[ragUsage.model].push(ragUsage);
     }
 
-    // Extract Hybrid model usage
-    const hybridUsage = extractHybridModelUsage(item.hybridResult as DirectResult);
-    if (hybridUsage) {
-      if (!modelUsages[hybridUsage.model]) {
-        modelUsages[hybridUsage.model] = [];
+    // Extract Direct A model usage
+    const directAUsage = extractDirectAModelUsage(item.directAResult as DirectResult);
+    if (directAUsage) {
+      if (!modelUsages[directAUsage.model]) {
+        modelUsages[directAUsage.model] = [];
       }
-      modelUsages[hybridUsage.model].push(hybridUsage);
+      modelUsages[directAUsage.model].push(directAUsage);
     }
 
-    // Extract Direct model usage (via Ollama, if present)
-    if (item.directResult) {
-      const directUsage = extractDirectModelUsage(item.directResult as OllamaResult);
-      if (directUsage) {
-        if (!modelUsages[directUsage.model]) {
-          modelUsages[directUsage.model] = [];
+    // Extract Direct B model usage (if present)
+    if (item.directBResult) {
+      const directBUsage = extractDirectBModelUsage(item.directBResult as DirectResult);
+      if (directBUsage) {
+        if (!modelUsages[directBUsage.model]) {
+          modelUsages[directBUsage.model] = [];
         }
-        modelUsages[directUsage.model].push(directUsage);
+        modelUsages[directBUsage.model].push(directBUsage);
       }
     }
   }

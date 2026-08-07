@@ -3,7 +3,6 @@
 import { useCallback, useState, useEffect } from 'react';
 import { QueryHistoryItem } from '@/types/tabs';
 import { RAGResult, DirectResult } from '@/types/rag-comparison';
-import { OllamaResult } from '@/types/ollama';
 
 const STORAGE_KEY = 'queryHistory';
 const COUNTERS_KEY = 'queryCounters';
@@ -15,8 +14,32 @@ const MAX_HISTORY_ITEMS = 1000;
 export interface QueryCounters {
   totalQueries: number;
   ragQueries: number;
-  hybridQueries: number;
-  directQueries: number;
+  directAQueries: number;
+  directBQueries: number;
+}
+
+/**
+ * Migrates stored history items across naming generations:
+ *  v1: { directResult: <openrag-full>, ollamaResult: <local> }
+ *  v2: { hybridResult: <openrag-full>, directResult: <local> }
+ *  v3 (current): { directAResult, directBResult }
+ *
+ * Pure function (no localStorage access) so it can be unit-tested directly.
+ */
+export function migrateHistoryItem(item: Record<string, unknown>): QueryHistoryItem {
+  const base = { ...item } as Record<string, unknown>;
+  if ('ollamaResult' in base && !('hybridResult' in base)) {
+    base.hybridResult = base.directResult ?? null;
+    base.directResult = base.ollamaResult ?? null;
+    delete base.ollamaResult;
+  }
+  if ('hybridResult' in base && !('directAResult' in base)) {
+    base.directAResult = base.hybridResult ?? null;
+    base.directBResult = base.directResult ?? null;
+    delete base.hybridResult;
+    delete base.directResult;
+  }
+  return base as unknown as QueryHistoryItem;
 }
 
 /**
@@ -43,30 +66,12 @@ export function useQueryHistory() {
       if (!stored) return [];
 
       const parsed = JSON.parse(stored);
-      // Convert timestamp strings back to Date objects and migrate old field names
-      return parsed.map((item: any) => {
-        // Migration: Handle old field names from before refactoring
-        // Old schema: ragResult, directResult (was hybrid), ollamaResult (was direct)
-        // New schema: ragResult, hybridResult (is hybrid), directResult (is direct)
-        
-        // Detect old data by presence of ollamaResult field
-        const isOldData = 'ollamaResult' in item && !('hybridResult' in item);
-        
-        if (isOldData) {
-          console.log('[Migration] Detected old data format, migrating field names');
-          return {
-            ...item,
-            hybridResult: item.directResult, // Old directResult becomes new hybridResult
-            directResult: item.ollamaResult, // Old ollamaResult becomes new directResult
-            ollamaResult: undefined, // Remove old field
-            timestamp: new Date(item.timestamp),
-          };
-        }
-        
-        // New data format, just convert timestamp
+      // Migrate old field names (v1/v2 → v3), then convert timestamp strings back to Date objects
+      return parsed.map((item: Record<string, unknown>) => {
+        const migrated = migrateHistoryItem(item);
         return {
-          ...item,
-          timestamp: new Date(item.timestamp),
+          ...migrated,
+          timestamp: new Date(migrated.timestamp as unknown as string),
         };
       });
     } catch (error) {
@@ -84,8 +89,8 @@ export function useQueryHistory() {
       return {
         totalQueries: 0,
         ragQueries: 0,
-        hybridQueries: 0,
-        directQueries: 0,
+        directAQueries: 0,
+        directBQueries: 0,
       };
     }
 
@@ -95,18 +100,25 @@ export function useQueryHistory() {
         return {
           totalQueries: 0,
           ragQueries: 0,
-          hybridQueries: 0,
-          directQueries: 0,
+          directAQueries: 0,
+          directBQueries: 0,
         };
       }
-      return JSON.parse(stored);
+      const parsed = JSON.parse(stored) as Record<string, number | undefined>;
+      // Migrate old counter key names when the new keys are absent
+      return {
+        totalQueries: parsed.totalQueries ?? 0,
+        ragQueries: parsed.ragQueries ?? 0,
+        directAQueries: parsed.directAQueries ?? parsed.hybridQueries ?? 0,
+        directBQueries: parsed.directBQueries ?? parsed.directQueries ?? 0,
+      };
     } catch (error) {
       console.error('Failed to load query counters:', error);
       return {
         totalQueries: 0,
         ragQueries: 0,
-        hybridQueries: 0,
-        directQueries: 0,
+        directAQueries: 0,
+        directBQueries: 0,
       };
     }
   }, []);
@@ -141,16 +153,16 @@ export function useQueryHistory() {
         return;
       }
 
-      // Load existing query history
+      // Load existing query history (already migrated to v3 field names by loadHistory)
       const existingHistory = loadHistory();
-      
+
       // If no history exists, initialize with zeros
       if (existingHistory.length === 0) {
         const initialCounters: QueryCounters = {
           totalQueries: 0,
           ragQueries: 0,
-          hybridQueries: 0,
-          directQueries: 0,
+          directAQueries: 0,
+          directBQueries: 0,
         };
         saveCounters(initialCounters);
         return;
@@ -158,18 +170,18 @@ export function useQueryHistory() {
 
       // Count queries from existing history
       let ragCount = 0;
-      let hybridCount = 0;
-      let directCount = 0;
+      let directACount = 0;
+      let directBCount = 0;
 
       existingHistory.forEach((item) => {
         if (item.ragResult !== null && item.ragResult !== undefined) {
           ragCount += 1;
         }
-        if (item.hybridResult !== null && item.hybridResult !== undefined) {
-          hybridCount += 1;
+        if (item.directAResult !== null && item.directAResult !== undefined) {
+          directACount += 1;
         }
-        if (item.directResult !== null && item.directResult !== undefined) {
-          directCount += 1;
+        if (item.directBResult !== null && item.directBResult !== undefined) {
+          directBCount += 1;
         }
       });
 
@@ -177,8 +189,8 @@ export function useQueryHistory() {
       const initialCounters: QueryCounters = {
         totalQueries: existingHistory.length,
         ragQueries: ragCount,
-        hybridQueries: hybridCount,
-        directQueries: directCount,
+        directAQueries: directACount,
+        directBQueries: directBCount,
       };
 
       saveCounters(initialCounters);
@@ -194,26 +206,19 @@ export function useQueryHistory() {
   const incrementCounters = useCallback(
     (
       ragResult: RAGResult | null,
-      hybridResult: DirectResult | null,
-      directResult?: OllamaResult | null
+      directAResult: DirectResult | null,
+      directBResult?: DirectResult | null
     ) => {
       const counters = loadCounters();
-      
-      counters.totalQueries += 1;
-      
-      if (ragResult) {
-        counters.ragQueries += 1;
-      }
-      
-      if (hybridResult) {
-        counters.hybridQueries += 1;
-      }
-      
-      if (directResult) {
-        counters.directQueries += 1;
-      }
-      
-      saveCounters(counters);
+
+      const updatedCounters: QueryCounters = {
+        totalQueries: counters.totalQueries + 1,
+        ragQueries: counters.ragQueries + (ragResult ? 1 : 0),
+        directAQueries: counters.directAQueries + (directAResult ? 1 : 0),
+        directBQueries: counters.directBQueries + (directBResult ? 1 : 0),
+      };
+
+      saveCounters(updatedCounters);
     },
     [loadCounters, saveCounters]
   );
@@ -271,32 +276,32 @@ export function useQueryHistory() {
     (
       query: string,
       ragResult: RAGResult | null,
-      hybridResult: DirectResult | null,
-      directResult?: OllamaResult | null
+      directAResult: DirectResult | null,
+      directBResult?: DirectResult | null
     ) => {
       try {
         const currentHistory = loadHistory();
-        
+
         const newItem: QueryHistoryItem = {
           id: generateId(),
           query,
           timestamp: new Date(),
           ragResult,
-          hybridResult,
-          directResult: directResult || undefined,
+          directAResult,
+          directBResult: directBResult || undefined,
         };
 
         // Add to beginning of array and limit to MAX_HISTORY_ITEMS
         const updatedHistory = [newItem, ...currentHistory].slice(0, MAX_HISTORY_ITEMS);
 
         localStorage.setItem(STORAGE_KEY, JSON.stringify(updatedHistory));
-        
+
         // Increment cumulative counters
-        incrementCounters(ragResult, hybridResult, directResult);
-        
+        incrementCounters(ragResult, directAResult, directBResult);
+
         // Dispatch custom event to notify other components in the same tab
         window.dispatchEvent(new Event('queryHistoryUpdated'));
-        
+
         return newItem.id;
       } catch (error) {
         console.error('Failed to save query to history:', error);
@@ -346,8 +351,8 @@ export function useQueryHistory() {
       const resetCounters: QueryCounters = {
         totalQueries: 0,
         ragQueries: 0,
-        hybridQueries: 0,
-        directQueries: 0,
+        directAQueries: 0,
+        directBQueries: 0,
       };
       saveCounters(resetCounters);
       // Dispatch custom event to notify other components

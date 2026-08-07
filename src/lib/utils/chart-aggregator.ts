@@ -5,7 +5,6 @@
 
 import { QueryHistoryItem } from '@/types/tabs';
 import { RAGResult, DirectResult } from '@/types/rag-comparison';
-import { OllamaResult } from '@/types/ollama';
 
 /**
  * Aggregated metrics for a single approach
@@ -53,10 +52,10 @@ export interface RAGMetrics extends ApproachMetrics {
 export interface AggregatedChartData {
   /** RAG approach metrics */
   rag: RAGMetrics | null;
-  /** Hybrid approach metrics (uses direct context with RAG data when needed) */
-  hybrid: ApproachMetrics | null;
-  /** Direct approach metrics (via Ollama) */
-  direct: ApproachMetrics | null;
+  /** Direct A approach metrics (full document context, Model A) */
+  directA: ApproachMetrics | null;
+  /** Direct B approach metrics (full document context, Model B) */
+  directB: ApproachMetrics | null;
   /** Total number of queries analyzed */
   totalQueries: number;
 }
@@ -107,19 +106,19 @@ function aggregateRAGMetrics(items: QueryHistoryItem[]): RAGMetrics | null {
 }
 
 /**
- * Aggregate Hybrid metrics from query history
+ * Aggregate Direct A metrics from query history (full document context, Model A)
  */
-function aggregateHybridMetrics(items: QueryHistoryItem[]): ApproachMetrics | null {
-  const hybridResults = items
-    .map(item => item.hybridResult as DirectResult)
+function aggregateDirectAMetrics(items: QueryHistoryItem[]): ApproachMetrics | null {
+  const directAResults = items
+    .map(item => item.directAResult as DirectResult)
     .filter(result => result && result.metrics);
 
-  if (hybridResults.length === 0) return null;
+  if (directAResults.length === 0) return null;
 
-  const times = hybridResults.map(r => r.metrics.generationTime);
-  const tokens = hybridResults.map(r => r.metrics.tokens);
-  const costs = hybridResults.map(r => r.metrics.cost);
-  const contextUsages = hybridResults
+  const times = directAResults.map(r => r.metrics.generationTime);
+  const tokens = directAResults.map(r => r.metrics.tokens);
+  const costs = directAResults.map(r => r.metrics.cost);
+  const contextUsages = directAResults
     .map(r => r.metrics.contextWindowUsage)
     .filter((usage): usage is number => usage !== undefined);
 
@@ -135,24 +134,24 @@ function aggregateHybridMetrics(items: QueryHistoryItem[]): ApproachMetrics | nu
     avgContextUsage: contextUsages.length > 0
       ? contextUsages.reduce((sum, u) => sum + u, 0) / contextUsages.length
       : 0,
-    queryCount: hybridResults.length,
+    queryCount: directAResults.length,
   };
 }
 
 /**
- * Aggregate Direct metrics from query history (via Ollama)
+ * Aggregate Direct B metrics from query history (full document context, Model B)
  */
-function aggregateDirectMetrics(items: QueryHistoryItem[]): ApproachMetrics | null {
-  const directResults = items
-    .map(item => item.directResult as OllamaResult)
+function aggregateDirectBMetrics(items: QueryHistoryItem[]): ApproachMetrics | null {
+  const directBResults = items
+    .map(item => item.directBResult as DirectResult)
     .filter(result => result && result.metrics);
 
-  if (directResults.length === 0) return null;
+  if (directBResults.length === 0) return null;
 
-  const times = directResults.map(r => r.metrics.generationTime);
-  const tokens = directResults.map(r => r.metrics.tokens);
-  const costs = directResults.map(r => r.metrics.cost); // Always $0
-  const contextUsages = directResults
+  const times = directBResults.map(r => r.metrics.generationTime);
+  const tokens = directBResults.map(r => r.metrics.tokens);
+  const costs = directBResults.map(r => r.metrics.cost); // $0 for local Ollama models; real cost for Vertex Claude/Gemini
+  const contextUsages = directBResults
     .map(r => r.metrics.contextWindowUsage)
     .filter((usage): usage is number => usage !== undefined);
 
@@ -168,7 +167,7 @@ function aggregateDirectMetrics(items: QueryHistoryItem[]): ApproachMetrics | nu
     avgContextUsage: contextUsages.length > 0
       ? contextUsages.reduce((sum, u) => sum + u, 0) / contextUsages.length
       : 0,
-    queryCount: directResults.length,
+    queryCount: directBResults.length,
   };
 }
 
@@ -182,16 +181,16 @@ export function aggregateChartData(history: QueryHistoryItem[]): AggregatedChart
   if (history.length === 0) {
     return {
       rag: null,
-      hybrid: null,
-      direct: null,
+      directA: null,
+      directB: null,
       totalQueries: 0,
     };
   }
 
   return {
     rag: aggregateRAGMetrics(history),
-    hybrid: aggregateHybridMetrics(history),
-    direct: aggregateDirectMetrics(history),
+    directA: aggregateDirectAMetrics(history),
+    directB: aggregateDirectBMetrics(history),
     totalQueries: history.length,
   };
 }
@@ -205,11 +204,11 @@ export function getMaxValue(
   metric: 'avgTime' | 'avgTokens' | 'avgCost' | 'totalTime' | 'totalTokens' | 'totalCost'
 ): number {
   const values: number[] = [];
-  
+
   if (data.rag) values.push(data.rag[metric]);
-  if (data.hybrid) values.push(data.hybrid[metric]);
-  if (data.direct) values.push(data.direct[metric]);
-  
+  if (data.directA) values.push(data.directA[metric]);
+  if (data.directB) values.push(data.directB[metric]);
+
   return values.length > 0 ? Math.max(...values) : 0;
 }
 
