@@ -151,14 +151,16 @@ export function buildOllamaPrompt(content: string, query: string): string {
  *
  * @param _fullPrompt - Pre-built complete prompt string (unused, kept for API compatibility)
  * @param estimatedTokens - Pre-calculated token count
- * @param contextWindow - Model's context window size in tokens (from the resolved inference model config)
+ * @param model - Qualified inference model id
  * @returns Context validation result
  */
 export function checkContextLimitOptimized(
   _fullPrompt: string,
   estimatedTokens: number,
-  contextWindow: number
+  model: string
 ): ContextCheck {
+  const contextWindow = getInferenceContextWindow(model);
+
   const totalTokens = estimatedTokens;
   const usage = (totalTokens / contextWindow) * 100;
   const withinLimit = totalTokens <= contextWindow;
@@ -190,7 +192,7 @@ export function checkContextLimit(
 ): ContextCheck {
   const fullPrompt = buildOllamaPrompt(content, query);
   const totalTokens = estimateTokens(fullPrompt);
-  return checkContextLimitOptimized(fullPrompt, totalTokens, getInferenceContextWindow(model));
+  return checkContextLimitOptimized(fullPrompt, totalTokens, model);
 }
 
 /**
@@ -465,11 +467,6 @@ export async function query(
       estimatedTokens
     });
 
-    // Resolve the inference client once — its resolved model config is the source of truth
-    // for the context-window check below, and the same client is reused for generation so
-    // there is no second, redundant resolution (and no intervening awaits before generate()).
-    const { client: inferenceClient, config: modelConfig } = resolveInferenceClient(config.model);
-
     // Track context check
     const contextCheckEventId = eventTracker.startEvent(
       ProcessingEventType.CONTEXT_CHECK,
@@ -477,7 +474,14 @@ export async function query(
       { model: config.model }
     );
 
-    const contextCheck = checkContextLimitOptimized(fullPrompt, estimatedTokens, modelConfig.contextWindow);
+    // Side-effect-free catalog lookup — deliberately NOT resolveInferenceClient here. On a
+    // cache miss, resolving a claude:/gemini: model constructs the real Vertex SDK client,
+    // which fires an internal unawaited auth promise as part of construction. If this check
+    // then throws CONTEXT_LIMIT_EXCEEDED, generate() is never called, so that promise would
+    // never be awaited/observed — and its eventual rejection (e.g. bad/expired ADC) crashes
+    // the whole Node process with no handler to catch it. Client construction must not happen
+    // until generate() is guaranteed in the same synchronous tick (see below).
+    const contextCheck = checkContextLimitOptimized(fullPrompt, estimatedTokens, config.model);
 
     if (contextCheck.warnings.length > 0) {
       console.warn('[Direct Pipeline Query] Warnings:', contextCheck.warnings);
@@ -524,6 +528,12 @@ export async function query(
       contextWindow: contextCheck.contextWindow,
       usage: contextCheck.usage
     });
+
+    // Resolve the inference client immediately before generate() — construction (and its
+    // unavoidable internal auth side effect on a cache miss) only happens once use in the
+    // same synchronous tick is guaranteed. No intervening awaits between this line and the
+    // awaited generate() call below.
+    const { client: inferenceClient } = resolveInferenceClient(config.model);
 
     // Track API call
     const generationStartTime = performance.now();

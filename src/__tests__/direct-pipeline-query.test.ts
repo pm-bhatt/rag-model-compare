@@ -17,12 +17,32 @@ jest.mock('@/lib/rag-comparison/clients/provider-registry', () => ({
   })),
 }));
 
+// checkContextLimitOptimized sources the context window from this side-effect-free catalog
+// lookup, never from resolveInferenceClient — constructing a real provider client just to
+// measure a document's size, then never calling generate() on it if the check fails, would
+// leave a Vertex SDK client's internal unawaited auth promise permanently unobserved (crash
+// risk on later rejection). Default to the real implementation; test 2 overrides it once.
+jest.mock('@/lib/constants/inference-models', () => {
+  const actual = jest.requireActual('@/lib/constants/inference-models');
+  return {
+    ...actual,
+    getInferenceContextWindow: jest.fn(actual.getInferenceContextWindow),
+  };
+});
+
 import { query } from '@/lib/rag-comparison/pipelines/direct-pipeline';
+
+const { resolveInferenceClient } = jest.requireMock('@/lib/rag-comparison/clients/provider-registry');
+const { getInferenceContextWindow } = jest.requireMock('@/lib/constants/inference-models');
 
 const CONFIG = { model: 'gemini:gemini-3.1-pro', temperature: 0.7, maxTokens: 1000 };
 
 describe('direct-pipeline query (provider-parameterized full context)', () => {
-  beforeEach(() => mockGenerate.mockReset());
+  beforeEach(() => {
+    mockGenerate.mockReset();
+    resolveInferenceClient.mockClear();
+    getInferenceContextWindow.mockClear();
+  });
 
   it('sends the full document prompt to the resolved provider and returns DirectResult', async () => {
     mockGenerate.mockResolvedValue({ text: 'full-context answer', inputTokens: 900, outputTokens: 40 });
@@ -41,16 +61,15 @@ describe('direct-pipeline query (provider-parameterized full context)', () => {
   });
 
   it('rejects content exceeding the model context window with CONTEXT_LIMIT_EXCEEDED', async () => {
-    const { resolveInferenceClient } = jest.requireMock('@/lib/rag-comparison/clients/provider-registry');
-    resolveInferenceClient.mockReturnValueOnce({
-      client: { generate: mockGenerate },
-      parsed: { provider: 'gemini', modelId: 'gemini-3.1-pro' },
-      config: { name: 'Gemini 3.1 Pro', provider: 'gemini', contextWindow: 100, maxOutput: 50 },
-    });
+    // Trip the limit via the catalog lookup, not via resolveInferenceClient — proves the check
+    // happens without ever resolving/constructing a provider client (see the module mock above).
+    getInferenceContextWindow.mockReturnValueOnce(100);
+
     await expect(query('doc-1', 'x'.repeat(10_000), 'q', CONFIG)).rejects.toMatchObject({
       code: 'CONTEXT_LIMIT_EXCEEDED',
     });
     expect(mockGenerate).not.toHaveBeenCalled();
+    expect(resolveInferenceClient).not.toHaveBeenCalled();
   });
 
   it('propagates provider errors untouched', async () => {
