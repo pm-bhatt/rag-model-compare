@@ -30,7 +30,6 @@ import type {
   RAGConfig,
   DirectConfig
 } from '@/types/rag-comparison';
-import type { OllamaConfig } from '@/types/ollama';
 import { PipelineType } from '@/types/processing-events';
 
 /**
@@ -307,12 +306,12 @@ export async function POST(request: NextRequest): Promise<Response> {
     };
     console.log('Direct config:', JSON.stringify(directConfig, null, 2));
 
-    // Build Ollama configuration
-    const ollamaConfig: OllamaConfig = {
-      model: sanitizedOllamaModel || OLLAMA_CONFIG.defaultModel,
+    // Build Ollama configuration (qualified model id — direct-pipeline resolves it through
+    // the provider registry like any other provider; full route rework lands in Task 11)
+    const ollamaConfig: DirectConfig = {
+      model: 'ollama:' + (sanitizedOllamaModel || OLLAMA_CONFIG.defaultModel),
       temperature: ollamaTemperature ?? temperature,
       maxTokens: ollamaMaxTokens ?? maxTokens,
-      baseUrl: OLLAMA_CONFIG.baseUrl
     };
     console.log('Ollama config:', JSON.stringify(ollamaConfig, null, 2));
 
@@ -426,7 +425,7 @@ export async function POST(request: NextRequest): Promise<Response> {
               sanitizedQuery,
               ollamaConfig,
               createEventCallback(PipelineType.OLLAMA),
-              undefined // images parameter
+              PipelineType.OLLAMA
             )
           : Promise.reject(new Error('Document content not available for Ollama pipeline'));
 
@@ -451,7 +450,6 @@ export async function POST(request: NextRequest): Promise<Response> {
               stack: error instanceof Error ? error.stack : undefined,
               ollamaConfig: {
                 model: ollamaConfig.model,
-                baseUrl: ollamaConfig.baseUrl,
                 temperature: ollamaConfig.temperature
               }
             });

@@ -354,7 +354,7 @@ export interface RAGConfig {
  * Configuration for direct model query
  */
 export interface DirectConfig {
-  /** Model to use for generation */
+  /** Qualified inference model id, e.g. 'claude:claude-opus-5' */
   model: string;
   /** Temperature for generation (0-1) */
   temperature?: number;
