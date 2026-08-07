@@ -1,45 +1,69 @@
 'use client';
 
-import { OllamaResult } from '@/types/ollama';
+import { DirectResult } from '@/types/rag-comparison';
 import { ProcessingEvent, PipelineType } from '@/types/processing-events';
+import { formatModelDisplayName } from '@/lib/constants/inference-models';
 import { ExpandableText } from '../shared/ExpandableText';
 import { ProcessingTimeline } from '../processing/ProcessingTimeline';
 import { Spinner } from '../ui/Spinner';
 
 interface DirectAnswerSectionProps {
-  ollamaResult: OllamaResult | null;
+  /** Column heading, e.g. "Direct · Model A" */
+  title: string;
+  /** Qualified model id powering this column, e.g. 'claude:claude-opus-5' */
+  modelId: string;
+  result: DirectResult | null;
   isQuerying: boolean;
-  error: string | null;
+  error?: string | null;
   processingEvents?: ProcessingEvent[];
-  selectedModel?: string;
+  pipeline: PipelineType;
 }
 
 /**
- * Simplified Direct (Ollama) section for Query tab - shows answer and timeline only
+ * Accent classes keyed by pipeline slot, matching ProcessingTimeline's own
+ * color coding so a Direct A and Direct B column stay visually distinct.
+ */
+function getAccentClasses(pipeline: PipelineType): { header: string; spinner: string } {
+  if (pipeline === PipelineType.DIRECT_B) {
+    return { header: 'from-purple-500/20 to-purple-600/10 border-purple-500/30', spinner: 'text-purple-400' };
+  }
+  return { header: 'from-blue-500/20 to-blue-600/10 border-blue-500/30', spinner: 'text-blue-400' };
+}
+
+/**
+ * Generalized Direct section for the Query tab — shows answer and timeline
+ * for either the Direct A or Direct B full-document-context column.
  */
 export function DirectAnswerSection({
-  ollamaResult,
+  title,
+  modelId,
+  result,
   isQuerying,
   error,
   processingEvents,
-  selectedModel,
+  pipeline,
 }: DirectAnswerSectionProps) {
+  const accent = getAccentClasses(pipeline);
+
   return (
     <div className="space-y-6">
       {/* Section Header */}
-      <div className="bg-gradient-to-r from-purple-500/20 to-purple-600/10 rounded-unkey-lg p-6 border border-purple-500/30 h-[140px] flex flex-col justify-center shadow-unkey-card">
-        <h2 className="text-2xl font-bold text-white mb-2">
-          Direct Approach
+      <div className={`bg-gradient-to-r ${accent.header} rounded-unkey-lg p-6 border h-[140px] flex flex-col justify-center shadow-unkey-card`}>
+        <h2 className="text-2xl font-bold text-white mb-1">
+          {title}
         </h2>
+        <p className="text-sm text-unkey-gray-300 mb-2">
+          {formatModelDisplayName(modelId)}
+        </p>
         <p className="text-unkey-gray-200">
-          Local LLM: Complete privacy, zero API costs, runs entirely on your machine
+          Full document context — the entire document is sent to the model.
         </p>
       </div>
 
       {/* Processing Timeline */}
       {processingEvents && processingEvents.length > 0 && (
         <ProcessingTimeline
-          pipeline={PipelineType.DIRECT_B}
+          pipeline={pipeline}
           events={processingEvents}
         />
       )}
@@ -68,51 +92,47 @@ export function DirectAnswerSection({
       )}
 
       {/* Loading State */}
-      {isQuerying && !ollamaResult && !error && (
+      {isQuerying && !result && !error && (
         <div className="bg-unkey-gray-900 rounded-unkey-lg p-8 border border-unkey-gray-700">
           <div className="flex items-center justify-center gap-3">
-            <Spinner size="lg" className="text-purple-400" />
-            <span className="text-unkey-gray-300">Processing Direct query with {selectedModel || 'Ollama'}...</span>
+            <Spinner size="lg" className={accent.spinner} />
+            <span className="text-unkey-gray-300">Processing Direct query with {formatModelDisplayName(modelId)}...</span>
           </div>
         </div>
       )}
 
       {/* Answer Display */}
-      {ollamaResult && (
+      {result && (
         <div className="bg-unkey-gray-900 rounded-unkey-lg p-6 border border-unkey-gray-700 space-y-4">
           <div className="flex items-center justify-between mb-4">
             <h3 className="text-lg font-semibold text-white">Answer</h3>
             {/* Quick Metrics */}
             <div className="flex gap-4 text-sm text-unkey-gray-400">
               <span>
-                ⚡ {(ollamaResult.metrics.generationTime / 1000).toFixed(2)}s
+                ⚡ {(result.metrics.generationTime / 1000).toFixed(2)}s
               </span>
               <span>
-                🎯 {ollamaResult.metrics.tokens.toLocaleString()} tokens
+                🎯 {result.metrics.tokens.toLocaleString()} tokens
               </span>
-              <span className="text-green-400">
-                💰 Free
+              <span>
+                💰 ${result.metrics.cost.toFixed(4)}
               </span>
             </div>
           </div>
-          
-          <ExpandableText text={ollamaResult.answer} characterLimit={500} />
+
+          <ExpandableText text={result.answer} characterLimit={500} />
 
           {/* Model Info */}
           <div className="mt-4 pt-4 border-t border-unkey-gray-700">
             <div className="flex items-center gap-2 text-sm text-unkey-gray-400">
               <span>Model:</span>
               <span className="text-white font-semibold">
-                {selectedModel || 'Unknown'}
+                {formatModelDisplayName(modelId)}
               </span>
-              {ollamaResult.metrics.contextWindowUsage !== undefined && (
-                <>
-                  <span className="ml-4">Context Window Usage:</span>
-                  <span className="text-white font-semibold">
-                    {ollamaResult.metrics.contextWindowUsage.toFixed(1)}%
-                  </span>
-                </>
-              )}
+              <span className="ml-4">Context Window Usage:</span>
+              <span className="text-white font-semibold">
+                {result.metrics.contextWindowUsage.toFixed(1)}%
+              </span>
             </div>
           </div>
 

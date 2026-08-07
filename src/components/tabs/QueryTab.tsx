@@ -2,57 +2,50 @@
 
 import { useState } from 'react';
 import { RAGResult, DirectResult } from '@/types/rag-comparison';
-import { OllamaResult } from '@/types/ollama';
-import { ProcessingEvent } from '@/types/processing-events';
+import { ProcessingEvent, PipelineType } from '@/types/processing-events';
 import { RagAnswerSection } from '@/components/results/RagAnswerSection';
-import { HybridAnswerSection } from '@/components/results/HybridAnswerSection';
 import { DirectAnswerSection } from '@/components/results/DirectAnswerSection';
 import { Spinner } from '../ui/Spinner';
-
-interface OllamaModelInfo {
-  name: string;
-  displayName: string;
-  supportsImages: boolean;
-}
 
 interface QueryTabProps {
   // Document info
   documentId: string | null;
   documentTokens?: number;
   processedContent?: string;
-  
+
   // Query handler
   onQueryBoth: (query: string, temperature: number, maxTokens: number) => Promise<void>;
   isLoading?: boolean;
-  
+
   // RAG results
-  ragResult?: RAGResult | null;
-  isRagQuerying?: boolean;
-  ragError?: string | null;
+  ragResult: RAGResult | null;
+  isRagQuerying: boolean;
+  ragError: string | null;
   ragProcessingEvents?: ProcessingEvent[];
-  
-  // Hybrid results (uses direct context with RAG data when needed)
-  hybridResult?: DirectResult | null;
-  isHybridQuerying?: boolean;
-  hybridError?: string | null;
-  hybridProcessingEvents?: ProcessingEvent[];
-  
-  // Direct results (via Ollama)
-  ollamaModel?: string;
-  availableOllamaModels?: OllamaModelInfo[];
-  isOllamaAvailable?: boolean;
-  directResult?: OllamaResult | null;
-  isDirectQuerying?: boolean;
-  directError?: string | null;
-  directProcessingEvents?: ProcessingEvent[];
+
+  // Model selection (Model A drives RAG + Direct A; Model B drives Direct B)
+  modelA: string;
+  modelB: string;
+
+  // Direct A results (full document context, Model A)
+  directAResult: DirectResult | null;
+  isDirectAQuerying: boolean;
+  directAError: string | null;
+  directAProcessingEvents?: ProcessingEvent[];
+
+  // Direct B results (full document context, Model B)
+  directBResult: DirectResult | null;
+  isDirectBQuerying: boolean;
+  directBError: string | null;
+  directBProcessingEvents?: ProcessingEvent[];
 }
 
 /**
  * QueryTab - Contains query form and results display
- * 
+ *
  * Features:
  * - Sticky query form at top
- * - Three-column results layout (RAG, Hybrid, Direct)
+ * - Three-column results layout (RAG, Direct A, Direct B)
  * - Real-time processing updates
  */
 export function QueryTab({
@@ -64,32 +57,32 @@ export function QueryTab({
   isRagQuerying,
   ragError,
   ragProcessingEvents = [],
-  hybridResult,
-  isHybridQuerying,
-  hybridError,
-  hybridProcessingEvents = [],
-  ollamaModel = 'llama3.2',
-  // availableOllamaModels and isOllamaAvailable are available but not currently used in this component
-  directResult = null,
-  isDirectQuerying = false,
-  directError = null,
-  directProcessingEvents = []
+  modelA,
+  modelB,
+  directAResult,
+  isDirectAQuerying,
+  directAError,
+  directAProcessingEvents = [],
+  directBResult,
+  isDirectBQuerying,
+  directBError,
+  directBProcessingEvents = []
 }: QueryTabProps) {
   const [query, setQuery] = useState('');
   // Fixed default values (advanced settings removed as untested)
   const temperature = 0.7;
-  const maxTokens = 1000;
+  const maxTokens = 4096;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     if (!query.trim() || !documentId) return;
 
     await onQueryBoth(query.trim(), temperature, maxTokens);
   };
 
   const isDisabled = !documentId || isLoading;
-  const showResults = ragResult || hybridResult || directResult || isRagQuerying || isHybridQuerying || isDirectQuerying;
+  const showResults = ragResult || directAResult || directBResult || isRagQuerying || isDirectAQuerying || isDirectBQuerying;
 
   return (
     <div className="max-w-[2400px] mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-6">
@@ -97,7 +90,7 @@ export function QueryTab({
       <div className="sticky top-0 z-10 bg-unkey-black/95 backdrop-blur-sm pb-6">
         <div className="bg-unkey-gray-900 rounded-unkey-lg shadow-unkey-card border border-unkey-gray-700 p-6">
           <h2 className="text-2xl font-bold mb-4 text-white">Query Document</h2>
-          
+
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
               <label htmlFor="query" className="block text-sm font-medium text-unkey-gray-200 mb-2">
@@ -107,7 +100,7 @@ export function QueryTab({
                 id="query"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Enter your question to compare RAG, Hybrid, and Direct approaches"
+                placeholder="Enter your question to compare RAG and Direct approaches across your selected models"
                 className="w-full px-4 py-3 bg-unkey-gray-850 border border-unkey-gray-700 rounded-unkey-md focus:ring-2 focus:ring-unkey-teal-500 focus:border-unkey-teal-500 resize-none text-white placeholder-unkey-gray-500"
                 rows={4}
                 disabled={isDisabled}
@@ -147,29 +140,33 @@ export function QueryTab({
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* RAG Answer Section */}
           <RagAnswerSection
-            ragResult={ragResult || null}
-            isQuerying={isRagQuerying || false}
-            error={ragError || null}
+            ragResult={ragResult}
+            isQuerying={isRagQuerying}
+            error={ragError}
             processingEvents={ragProcessingEvents}
-            selectedModel={ollamaModel}
+            modelId={modelA}
           />
-          
-          {/* Hybrid Answer Section */}
-          <HybridAnswerSection
-            directResult={hybridResult || null}
-            isQuerying={isHybridQuerying || false}
-            error={hybridError || null}
-            processingEvents={hybridProcessingEvents}
-            selectedModel={ollamaModel}
-          />
-          
-          {/* Direct (Ollama) Answer Section */}
+
+          {/* Direct A Answer Section */}
           <DirectAnswerSection
-            ollamaResult={directResult}
-            isQuerying={isDirectQuerying}
-            error={directError}
-            processingEvents={directProcessingEvents}
-            selectedModel={ollamaModel}
+            title="Direct · Model A"
+            modelId={modelA}
+            result={directAResult}
+            isQuerying={isDirectAQuerying}
+            error={directAError}
+            processingEvents={directAProcessingEvents}
+            pipeline={PipelineType.DIRECT_A}
+          />
+
+          {/* Direct B Answer Section */}
+          <DirectAnswerSection
+            title="Direct · Model B"
+            modelId={modelB}
+            result={directBResult}
+            isQuerying={isDirectBQuerying}
+            error={directBError}
+            processingEvents={directBProcessingEvents}
+            pipeline={PipelineType.DIRECT_B}
           />
         </div>
       ) : (
@@ -191,13 +188,13 @@ export function QueryTab({
                 />
               </svg>
             </div>
-            
+
             <h3 className="text-2xl sm:text-3xl font-bold text-white">
               Ready to Query
             </h3>
-            
+
             <p className="text-unkey-gray-300 leading-relaxed">
-              Enter your question above to compare how RAG, Hybrid, and Direct approaches answer it.
+              Enter your question above to compare RAG and Direct approaches across your selected models.
               All three pipelines will run in parallel, and you'll see real-time processing updates.
             </p>
           </div>

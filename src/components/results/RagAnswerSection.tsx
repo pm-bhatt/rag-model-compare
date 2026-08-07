@@ -2,6 +2,7 @@
 
 import { RAGResult } from '@/types/rag-comparison';
 import { ProcessingEvent, PipelineType } from '@/types/processing-events';
+import { formatModelDisplayName } from '@/lib/constants/inference-models';
 import { ExpandableText } from '../shared/ExpandableText';
 import { ProcessingTimeline } from '../processing/ProcessingTimeline';
 import { Spinner } from '../ui/Spinner';
@@ -11,7 +12,8 @@ interface RagAnswerSectionProps {
   isQuerying: boolean;
   error: string | null;
   processingEvents?: ProcessingEvent[];
-  selectedModel?: string;
+  /** Qualified model id powering RAG generation, e.g. 'claude:claude-opus-5' */
+  modelId: string;
 }
 
 /**
@@ -22,7 +24,7 @@ export function RagAnswerSection({
   isQuerying,
   error,
   processingEvents,
-  selectedModel,
+  modelId,
 }: RagAnswerSectionProps) {
   return (
     <div className="space-y-6">
@@ -32,7 +34,7 @@ export function RagAnswerSection({
           RAG Approach
         </h2>
         <p className="text-unkey-gray-200">
-          Retrieval-Augmented Generation: Document is chunked and relevant pieces are retrieved for context
+          Retrieval: OpenRAG · Generation: {formatModelDisplayName(modelId)}
         </p>
       </div>
 
@@ -125,7 +127,7 @@ export function RagAnswerSection({
             <div className="flex items-center gap-2 text-sm text-unkey-gray-400">
               <span>Model:</span>
               <span className="text-white font-semibold">
-                {selectedModel || 'Unknown'}
+                {formatModelDisplayName(modelId)}
               </span>
               {ragResult.metrics.contextWindowUsage !== undefined && (
                 <>

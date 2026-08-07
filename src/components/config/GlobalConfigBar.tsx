@@ -1,6 +1,6 @@
 /**
  * GlobalConfigBar Component
- * 
+ *
  * Global configuration bar that displays model and filter selectors.
  * Positioned between the page header and tab navigation for easy access.
  */
@@ -8,11 +8,9 @@
 'use client';
 
 import { useState } from 'react';
-import { ModelSelector } from '@/components/ui/ModelSelector';
-import { OllamaModelSelector } from '@/components/ui/OllamaModelSelector';
+import InferenceModelSelector from '@/components/ui/InferenceModelSelector';
 import { FilterSelector } from '@/components/filters/FilterSelector';
 import { FilterManagementModal } from '@/components/filters/FilterManagementModal';
-import { getAvailableModels } from '@/lib/constants/models';
 
 interface OllamaModelInfo {
   name: string;
@@ -21,26 +19,29 @@ interface OllamaModelInfo {
 }
 
 interface GlobalConfigBarProps {
-  // Ollama model props (for inference)
-  ollamaModel: string;
-  onOllamaModelChange: (model: string) => void;
-  isOllamaAvailable: boolean;
+  // Model A (drives the RAG pipeline and the Direct A pipeline)
+  modelA: string;
+  onModelAChange: (model: string) => void;
+
+  // Model B (drives the Direct B pipeline)
+  modelB: string;
+  onModelBChange: (model: string) => void;
+
+  // Shared Ollama detection state, feeds both selectors' Ollama group
   availableOllamaModels: OllamaModelInfo[];
-  
-  // Pricing model props (for cost calculations)
-  pricingModel: string;
-  onPricingModelChange: (model: string) => void;
+  isOllamaAvailable: boolean;
 }
 
 export function GlobalConfigBar({
-  ollamaModel,
-  onOllamaModelChange,
-  isOllamaAvailable,
+  modelA,
+  onModelAChange,
+  modelB,
+  onModelBChange,
   availableOllamaModels,
-  pricingModel,
-  onPricingModelChange,
+  isOllamaAvailable,
 }: GlobalConfigBarProps) {
   const [isFilterModalOpen, setIsFilterModalOpen] = useState(false);
+  const [healthStatus, setHealthStatus] = useState<Record<string, string>>({});
 
   const handleManageFilters = () => {
     setIsFilterModalOpen(true);
@@ -49,9 +50,25 @@ export function GlobalConfigBar({
   const handleCloseFilterModal = () => {
     setIsFilterModalOpen(false);
   };
-  
-  // Get available OpenAI models for pricing
-  const availablePricingModels = getAvailableModels();
+
+  async function testConnection(slot: 'A' | 'B', qualifiedId: string): Promise<void> {
+    setHealthStatus((prev) => ({ ...prev, [slot]: 'testing…' }));
+    try {
+      const res = await fetch(`/api/inference/health?model=${encodeURIComponent(qualifiedId)}`);
+      const body = await res.json();
+      setHealthStatus((prev) => ({
+        ...prev,
+        [slot]: body.ok ? '✓ connected' : `✗ ${body.code}: ${body.message}`,
+      }));
+    } catch (error) {
+      setHealthStatus((prev) => ({
+        ...prev,
+        [slot]: `✗ health check failed: ${error instanceof Error ? error.message : 'unknown error'}`,
+      }));
+    }
+  }
+
+  const ollamaModelNames = availableOllamaModels.map((m) => m.name);
 
   return (
     <>
@@ -77,10 +94,10 @@ export function GlobalConfigBar({
               </svg>
               <h2 className="text-lg font-semibold text-white">Global Configuration</h2>
               </div>
-  
+
               {/* Configuration Grid */}
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                {/* Inference Model Selector (Ollama) */}
+                {/* Model A Selector (RAG + Direct A) */}
                 <div className="bg-unkey-gray-800/50 border border-unkey-gray-700 rounded-lg p-4">
                   <div className="space-y-3">
                     <div className="flex items-center gap-2">
@@ -88,34 +105,33 @@ export function GlobalConfigBar({
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
                       </svg>
                       <label className="block text-sm font-medium text-unkey-gray-300">
-                        Inference Model
+                        Model A (RAG + Direct)
                       </label>
                     </div>
-                    {isOllamaAvailable ? (
-                      <OllamaModelSelector
-                        currentModel={ollamaModel}
-                        availableModels={availableOllamaModels.map(m => m.name)}
-                        onModelChange={onOllamaModelChange}
-                      />
-                    ) : (
-                      <div className="flex items-center gap-3 text-sm text-unkey-gray-400 py-2">
-                        <svg className="w-5 h-5 text-yellow-500 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
-                          <path
-                            fillRule="evenodd"
-                            d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z"
-                            clipRule="evenodd"
-                          />
-                        </svg>
-                        <span>Ollama unavailable</span>
-                      </div>
-                    )}
+                    <InferenceModelSelector
+                      value={modelA}
+                      onChange={onModelAChange}
+                      ollamaModels={ollamaModelNames}
+                      isOllamaAvailable={isOllamaAvailable}
+                      ariaLabel="Model A"
+                    />
+                    <div>
+                      <button
+                        type="button"
+                        onClick={() => testConnection('A', modelA)}
+                        className="text-xs text-primary hover:underline mt-1"
+                      >
+                        Test connection
+                      </button>
+                      {healthStatus['A'] && <span className="text-xs ml-2">{healthStatus['A']}</span>}
+                    </div>
                     <p className="text-xs text-unkey-gray-500">
-                      Local model used for actual inference
+                      Generates the RAG and Direct A columns
                     </p>
                   </div>
                 </div>
-  
-                {/* Pricing Model Selector (OpenAI) */}
+
+                {/* Model B Selector (Direct B, comparison) */}
                 <div className="bg-unkey-gray-800/50 border border-unkey-gray-700 rounded-lg p-4">
                   <div className="space-y-3">
                     <div className="flex items-center gap-2">
@@ -123,20 +139,32 @@ export function GlobalConfigBar({
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                       </svg>
                       <label className="block text-sm font-medium text-unkey-gray-300">
-                        Pricing Model
+                        Model B (comparison)
                       </label>
                     </div>
-                    <ModelSelector
-                      currentModel={pricingModel}
-                      availableModels={availablePricingModels}
-                      onModelChange={onPricingModelChange}
+                    <InferenceModelSelector
+                      value={modelB}
+                      onChange={onModelBChange}
+                      ollamaModels={ollamaModelNames}
+                      isOllamaAvailable={isOllamaAvailable}
+                      ariaLabel="Model B"
                     />
+                    <div>
+                      <button
+                        type="button"
+                        onClick={() => testConnection('B', modelB)}
+                        className="text-xs text-primary hover:underline mt-1"
+                      >
+                        Test connection
+                      </button>
+                      {healthStatus['B'] && <span className="text-xs ml-2">{healthStatus['B']}</span>}
+                    </div>
                     <p className="text-xs text-unkey-gray-500">
-                      OpenAI model for cost calculations
+                      Generates the Direct B column
                     </p>
                   </div>
                 </div>
-  
+
                 {/* Knowledge Filter Selector */}
                 <div className="bg-unkey-gray-800/50 border border-unkey-gray-700 rounded-lg p-4">
                   <FilterSelector
@@ -155,9 +183,8 @@ export function GlobalConfigBar({
                 />
               </svg>
               <p>
-                These settings apply globally across all tabs. The <strong>inference model</strong> is used for actual local inference,
-                the <strong>pricing model</strong> determines cost calculations, and the <strong>knowledge filter</strong> determines
-                which documents are retrieved during RAG queries.
+                Model A powers the RAG and Direct A columns; Model B powers Direct B.
+                Costs use each model's published Vertex rates.
               </p>
             </div>
           </div>

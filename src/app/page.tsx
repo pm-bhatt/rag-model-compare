@@ -14,8 +14,7 @@ import { PerformanceTab } from '@/components/tabs/PerformanceTab';
 import { ChartsTab } from '@/components/tabs/ChartsTab';
 import { GlobalConfigBar } from '@/components/config/GlobalConfigBar';
 import { useQueryHistory } from '@/hooks/useQueryHistory';
-import { DEFAULT_MODEL } from '@/lib/constants/models';
-import { recalculateBothMetrics } from '@/lib/rag-comparison/metrics/metrics-recalculator';
+import { DEFAULT_MODEL_A, DEFAULT_MODEL_B } from '@/lib/constants/inference-models';
 
 interface OllamaModelInfo {
   name: string;
@@ -26,45 +25,45 @@ interface OllamaModelInfo {
 function HomeContent() {
   // Filter context
   const { currentFilter } = useFilter();
-  
+
   // Document state
   const [documentId, setDocumentId] = useState<string | null>(null);
   const [uploadResult, setUploadResult] = useState<UploadResultData | null>(null);
   const [queryCount, setQueryCount] = useState(0);
-  
+
   // Upload streaming progress state
   const [streamingProgress, setStreamingProgress] = useState<StreamingProgressData | null>(null);
-  
+
   // Query state
   const [isQuerying, setIsQuerying] = useState(false);
-  
+
   // RAG state
   const [ragResult, setRagResult] = useState<RAGResult | null>(null);
   const [ragError, setRagError] = useState<string | null>(null);
   const [isRagQuerying, setIsRagQuerying] = useState(false);
-  
-  // Hybrid state (uses direct context with RAG data when needed)
-  const [hybridResult, setHybridResult] = useState<DirectResult | null>(null);
-  const [hybridError, setHybridError] = useState<string | null>(null);
-  const [isHybridQuerying, setIsHybridQuerying] = useState(false);
 
-  // Direct state (via Ollama)
-  const [directResult, setDirectResult] = useState<any>(null);
-  const [directError, setDirectError] = useState<string | null>(null);
-  const [isDirectQuerying, setIsDirectQuerying] = useState(false);
+  // Direct A state (full document context, Model A)
+  const [directAResult, setDirectAResult] = useState<DirectResult | null>(null);
+  const [directAError, setDirectAError] = useState<string | null>(null);
+  const [isDirectAQuerying, setIsDirectAQuerying] = useState(false);
+
+  // Direct B state (full document context, Model B)
+  const [directBResult, setDirectBResult] = useState<DirectResult | null>(null);
+  const [directBError, setDirectBError] = useState<string | null>(null);
+  const [isDirectBQuerying, setIsDirectBQuerying] = useState(false);
 
   // Processing events state for real-time timeline updates
   const [ragProcessingEvents, setRagProcessingEvents] = useState<ProcessingEvent[]>([]);
-  const [hybridProcessingEvents, setHybridProcessingEvents] = useState<ProcessingEvent[]>([]);
-  const [directProcessingEvents, setDirectProcessingEvents] = useState<ProcessingEvent[]>([]);
+  const [directAProcessingEvents, setDirectAProcessingEvents] = useState<ProcessingEvent[]>([]);
+  const [directBProcessingEvents, setDirectBProcessingEvents] = useState<ProcessingEvent[]>([]);
 
-  // Ollama configuration state (for inference)
-  const [ollamaModel, setOllamaModel] = useState<string>('llama3.2');
+  // Ollama configuration state (feeds the InferenceModelSelector's Ollama group)
   const [availableOllamaModels, setAvailableOllamaModels] = useState<OllamaModelInfo[]>([]);
   const [isOllamaAvailable, setIsOllamaAvailable] = useState<boolean>(false);
-  
-  // Pricing model state (for cost calculations)
-  const [pricingModel, setPricingModel] = useState<string>(DEFAULT_MODEL);
+
+  // Inference model state (Model A drives RAG + Direct A; Model B drives Direct B)
+  const [modelA, setModelA] = useState<string>(DEFAULT_MODEL_A);
+  const [modelB, setModelB] = useState<string>(DEFAULT_MODEL_B);
 
   // Query history hook
   const { saveQuery } = useQueryHistory();
@@ -76,14 +75,12 @@ function HomeContent() {
         const healthRes = await fetch('/api/ollama/health');
         const healthData = await healthRes.json();
         setIsOllamaAvailable(healthData.available);
-        
+
         if (healthData.available) {
           const modelsRes = await fetch('/api/ollama/models');
           const modelsData = await modelsRes.json();
           if (modelsData.success && modelsData.models.length > 0) {
             setAvailableOllamaModels(modelsData.models);
-            // Set default model to first available
-            setOllamaModel(modelsData.models[0].name);
           }
         }
       } catch (error) {
@@ -91,33 +88,9 @@ function HomeContent() {
         setIsOllamaAvailable(false);
       }
     }
-    
+
     checkOllama();
   }, []);
-
-  // Recalculate metrics when pricing model changes
-  useEffect(() => {
-    // Only recalculate if we have existing results and the model actually changed
-    if (ragResult && hybridResult) {
-      const currentRagModel = ragResult.metrics.breakdown?.metadata.model;
-      const currentHybridModel = hybridResult.metrics.breakdown?.metadata.model;
-      
-      // Check if model changed from what's in the results
-      if (currentRagModel !== pricingModel || currentHybridModel !== pricingModel) {
-        console.log(`Recalculating metrics for pricing model: ${pricingModel}`);
-        
-        const { rag: updatedRag, direct: updatedHybrid } = recalculateBothMetrics(
-          ragResult,
-          hybridResult,
-          pricingModel,
-          pricingModel
-        );
-        
-        setRagResult(updatedRag);
-        setHybridResult(updatedHybrid);
-      }
-    }
-  }, [pricingModel]); // Only depend on pricingModel to avoid infinite loops
 
   const handleUploadComplete = (docId: string) => {
     setDocumentId(docId);
@@ -131,25 +104,25 @@ function HomeContent() {
   const handleUploadStart = () => {
     // Clear upload results from previous document
     setUploadResult(null);
-    
+
     // Clear streaming progress
     setStreamingProgress(null);
-    
+
     // Clear all query results
     setRagResult(null);
-    setHybridResult(null);
-    setDirectResult(null);
-    
+    setDirectAResult(null);
+    setDirectBResult(null);
+
     // Clear errors
     setRagError(null);
-    setHybridError(null);
-    setDirectError(null);
-    
+    setDirectAError(null);
+    setDirectBError(null);
+
     // Clear processing events
     setRagProcessingEvents([]);
-    setHybridProcessingEvents([]);
-    setDirectProcessingEvents([]);
-    
+    setDirectAProcessingEvents([]);
+    setDirectBProcessingEvents([]);
+
     // Reset query count
     setQueryCount(0);
   };
@@ -165,19 +138,19 @@ function HomeContent() {
     // Reset state for all pipelines
     setIsQuerying(true);
     setIsRagQuerying(true);
-    setIsHybridQuerying(true);
-    setIsDirectQuerying(true);
+    setIsDirectAQuerying(true);
+    setIsDirectBQuerying(true);
     setRagError(null);
-    setHybridError(null);
-    setDirectError(null);
+    setDirectAError(null);
+    setDirectBError(null);
     setRagResult(null);
-    setHybridResult(null);
-    setDirectResult(null);
-    
+    setDirectAResult(null);
+    setDirectBResult(null);
+
     // Reset processing events for real-time updates
     setRagProcessingEvents([]);
-    setHybridProcessingEvents([]);
-    setDirectProcessingEvents([]);
+    setDirectAProcessingEvents([]);
+    setDirectBProcessingEvents([]);
 
     try {
       const response = await fetch('/api/rag-comparison/query', {
@@ -186,16 +159,14 @@ function HomeContent() {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          query,
           documentId,
+          query,
           ...(currentFilter && { filterId: currentFilter.id }), // Only include filterId if a filter is selected
           processedContent: uploadResult?.directProcessedText, // Send full processed text from frontend
+          modelA,
+          modelB,
           temperature,
           maxTokens,
-          model: pricingModel, // Use selected pricing model for cost calculations
-          ollamaModel,
-          ollamaTemperature: temperature,
-          ollamaMaxTokens: maxTokens,
         }),
       });
 
@@ -214,12 +185,12 @@ function HomeContent() {
 
       let buffer = '';
       let finalRagResult: RAGResult | null = null;
-      let finalHybridResult: DirectResult | null = null;
-      let finalDirectResult: any = null;
+      let finalDirectAResult: DirectResult | null = null;
+      let finalDirectBResult: DirectResult | null = null;
 
       while (true) {
         const { done, value } = await reader.read();
-        
+
         if (done) {
           break;
         }
@@ -242,7 +213,7 @@ function HomeContent() {
             // Handle real-time processing events
             if (data.type === 'processing_event') {
               const { pipeline, event } = data;
-              
+
               // Update the appropriate pipeline's events array
               if (pipeline === PipelineType.RAG) {
                 setRagProcessingEvents(prev => {
@@ -256,7 +227,7 @@ function HomeContent() {
                   return [...prev, event];
                 });
               } else if (pipeline === PipelineType.DIRECT_A) {
-                setHybridProcessingEvents(prev => {
+                setDirectAProcessingEvents(prev => {
                   const existingIndex = prev.findIndex(e => e.id === event.id);
                   if (existingIndex >= 0) {
                     const updated = [...prev];
@@ -266,7 +237,7 @@ function HomeContent() {
                   return [...prev, event];
                 });
               } else if (pipeline === PipelineType.DIRECT_B) {
-                setDirectProcessingEvents(prev => {
+                setDirectBProcessingEvents(prev => {
                   const existingIndex = prev.findIndex(e => e.id === event.id);
                   if (existingIndex >= 0) {
                     const updated = [...prev];
@@ -286,38 +257,38 @@ function HomeContent() {
                 setIsRagQuerying(false);
               } else {
                 console.error('❌ RAG error received:', data.error);
-                setRagError(data.error);
+                setRagError(data.code ? `[${data.code}] ${data.error}` : data.error);
                 setIsRagQuerying(false);
               }
-            } else if (data.type === 'direct') {
+            } else if (data.type === 'directA') {
               if (data.success) {
-                console.log('✅ Hybrid result received and rendering');
-                setHybridResult(data.data);
-                finalHybridResult = data.data;
-                setIsHybridQuerying(false);
+                console.log('✅ Direct A result received and rendering');
+                setDirectAResult(data.data);
+                finalDirectAResult = data.data;
+                setIsDirectAQuerying(false);
               } else {
-                console.error('❌ Hybrid error received:', data.error);
-                setHybridError(data.error);
-                setIsHybridQuerying(false);
+                console.error('❌ Direct A error received:', data.error);
+                setDirectAError(data.code ? `[${data.code}] ${data.error}` : data.error);
+                setIsDirectAQuerying(false);
               }
-            } else if (data.type === 'ollama') {
+            } else if (data.type === 'directB') {
               if (data.success) {
-                console.log('✅ Direct result received and rendering');
-                setDirectResult(data.data);
-                finalDirectResult = data.data;
-                setIsDirectQuerying(false);
+                console.log('✅ Direct B result received and rendering');
+                setDirectBResult(data.data);
+                finalDirectBResult = data.data;
+                setIsDirectBQuerying(false);
               } else {
-                console.error('❌ Direct error received:', data.error);
-                setDirectError(data.error);
-                setIsDirectQuerying(false);
+                console.error('❌ Direct B error received:', data.error);
+                setDirectBError(data.code ? `[${data.code}] ${data.error}` : data.error);
+                setIsDirectBQuerying(false);
               }
             } else if (data.type === 'complete') {
               console.log('✅ Stream complete');
               setIsQuerying(false);
-              
+
               // Save to query history
-              if (finalRagResult || finalHybridResult) {
-                saveQuery(query, finalRagResult, finalHybridResult, finalDirectResult);
+              if (finalRagResult || finalDirectAResult) {
+                saveQuery(query, finalRagResult, finalDirectAResult, finalDirectBResult);
                 setQueryCount(prev => prev + 1);
               }
             }
@@ -330,27 +301,27 @@ function HomeContent() {
       // Ensure loading states are cleared
       setIsQuerying(false);
       setIsRagQuerying(false);
-      setIsHybridQuerying(false);
-      setIsDirectQuerying(false);
+      setIsDirectAQuerying(false);
+      setIsDirectBQuerying(false);
 
     } catch (err) {
       console.error('Query error:', err);
       const errorMessage = err instanceof Error ? err.message : 'An error occurred';
-      
+
       // Set error for all pipelines if the request itself failed
       setRagError(errorMessage);
-      setHybridError(errorMessage);
-      setDirectError(errorMessage);
-      
+      setDirectAError(errorMessage);
+      setDirectBError(errorMessage);
+
       setIsQuerying(false);
       setIsRagQuerying(false);
-      setIsHybridQuerying(false);
-      setIsDirectQuerying(false);
+      setIsDirectAQuerying(false);
+      setIsDirectBQuerying(false);
     }
   };
 
   // Determine if we have query results for Performance tab
-  const hasQueryResults = !!(ragResult || hybridResult || directResult);
+  const hasQueryResults = !!(ragResult || directAResult || directBResult);
 
   // Get document name for badge
   const documentName = uploadResult?.ragStatus === 'success' || uploadResult?.directStatus === 'success'
@@ -388,12 +359,12 @@ function HomeContent() {
 
           {/* Global Configuration Bar */}
           <GlobalConfigBar
-            ollamaModel={ollamaModel}
-            onOllamaModelChange={setOllamaModel}
-            isOllamaAvailable={isOllamaAvailable}
+            modelA={modelA}
+            onModelAChange={setModelA}
+            modelB={modelB}
+            onModelBChange={setModelB}
             availableOllamaModels={availableOllamaModels}
-            pricingModel={pricingModel}
-            onPricingModelChange={setPricingModel}
+            isOllamaAvailable={isOllamaAvailable}
           />
 
           {/* Tabbed Content */}
@@ -429,29 +400,29 @@ function HomeContent() {
                   isRagQuerying={isRagQuerying}
                   ragError={ragError}
                   ragProcessingEvents={ragProcessingEvents}
-                  hybridResult={hybridResult}
-                  isHybridQuerying={isHybridQuerying}
-                  hybridError={hybridError}
-                  hybridProcessingEvents={hybridProcessingEvents}
-                  ollamaModel={ollamaModel}
-                  availableOllamaModels={availableOllamaModels}
-                  isOllamaAvailable={isOllamaAvailable}
-                  directResult={directResult}
-                  isDirectQuerying={isDirectQuerying}
-                  directError={directError}
-                  directProcessingEvents={directProcessingEvents}
+                  modelA={modelA}
+                  modelB={modelB}
+                  directAResult={directAResult}
+                  isDirectAQuerying={isDirectAQuerying}
+                  directAError={directAError}
+                  directAProcessingEvents={directAProcessingEvents}
+                  directBResult={directBResult}
+                  isDirectBQuerying={isDirectBQuerying}
+                  directBError={directBError}
+                  directBProcessingEvents={directBProcessingEvents}
                 />
               </TabPanel>
 
               {/* Performance Tab */}
               <TabPanel tabId="performance" activeTab={activeTab}>
+                {/* PerformanceTab props renamed in a later task */}
                 <PerformanceTab
                   ragResult={ragResult}
-                  hybridResult={hybridResult}
-                  directResult={directResult}
+                  hybridResult={directAResult}
+                  directResult={directBResult}
                   documentTokens={uploadResult?.ragTokens}
                   processedContent={uploadResult?.directProcessedText}
-                  ollamaModel={ollamaModel}
+                  ollamaModel={modelA}
                   availableOllamaModels={availableOllamaModels}
                   isOllamaAvailable={isOllamaAvailable}
                 />

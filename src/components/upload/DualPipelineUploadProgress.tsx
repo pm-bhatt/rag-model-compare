@@ -203,7 +203,7 @@ export function DualPipelineUploadProgress({
         <PipelineProgressCard
           pipeline={PipelineType.DIRECT_A}
           progress={directProgress}
-          pipelineName="Direct"
+          pipelineName="Direct Context"
         />
       </div>
     </div>
