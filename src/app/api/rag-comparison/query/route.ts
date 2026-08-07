@@ -1,8 +1,9 @@
 /**
  * Query Execution API Route
  *
- * Handles query execution against uploaded documents using RAG, Direct, and
- * Ollama pipelines independently via Server-Sent Events streaming.
+ * Handles query execution against uploaded documents using the RAG pipeline
+ * and two independently configurable Direct (full-context) pipelines via
+ * Server-Sent Events streaming.
  */
 
 import { NextRequest, NextResponse } from 'next/server';
@@ -19,13 +20,9 @@ import {
   query as ragQuery
 } from '@/lib/rag-comparison/pipelines/rag-pipeline';
 import {
-  query as hybridQuery
-} from '@/lib/rag-comparison/pipelines/hybrid-pipeline';
-import {
   query as directQuery
 } from '@/lib/rag-comparison/pipelines/direct-pipeline';
-import { DEFAULT_MODEL } from '@/lib/constants/models';
-import { OLLAMA_CONFIG } from '@/lib/env';
+import { DEFAULT_MODEL_A, DEFAULT_MODEL_B, QUALIFIED_MODEL_ID_REGEX } from '@/lib/constants/inference-models';
 import type {
   RAGConfig,
   DirectConfig
@@ -40,61 +37,54 @@ const QueryRequestSchema = z.object({
     .min(1, 'Document ID is required')
     .max(255, 'Document ID too long')
     .regex(/^[a-zA-Z0-9-_]+$/, 'Document ID contains invalid characters'),
-  
+
   query: z.string()
     .min(1, 'Query is required')
     .max(10000, 'Query exceeds maximum length'),
-  
+
   // Optional processed content from frontend (for batch uploads)
   processedContent: z.string()
     .optional(),
-  
+
   // Knowledge filter ID for RAG queries (optional - if not provided, RAG will query all documents)
   filterId: z.string()
     .optional(),
-  
-  model: z.string()
-    .regex(/^[a-zA-Z0-9.-]+$/, 'Invalid model name format')
+
+  // Qualified inference model id for the RAG pipeline and the Direct A pipeline
+  modelA: z.string()
+    .regex(QUALIFIED_MODEL_ID_REGEX, 'modelA must be provider:modelId')
     .optional()
-    .default(DEFAULT_MODEL),
-  
+    .default(DEFAULT_MODEL_A),
+
+  // Qualified inference model id for the Direct B pipeline
+  modelB: z.string()
+    .regex(QUALIFIED_MODEL_ID_REGEX, 'modelB must be provider:modelId')
+    .optional()
+    .default(DEFAULT_MODEL_B),
+
   temperature: z.number()
     .min(0, 'Temperature must be between 0 and 1')
     .max(1, 'Temperature must be between 0 and 1')
     .optional()
     .default(0.7),
-  
+
   maxTokens: z.number()
     .min(1, 'Max tokens must be positive')
-    .max(4096, 'Max tokens cannot exceed 4096')
+    .max(8192, 'Max tokens cannot exceed 8192')
     .optional()
-    .default(1000),
-  
+    .default(4096),
+
   topK: z.number()
     .min(1, 'Top K must be at least 1')
     .max(20, 'Top K cannot exceed 20')
     .optional()
     .default(5),
-  
-  // Ollama-specific parameters
-  ollamaModel: z.string()
-    .regex(/^[a-zA-Z0-9.:_-]+$/, 'Invalid Ollama model name format')
-    .optional(),
-  
-  ollamaTemperature: z.number()
-    .min(0, 'Ollama temperature must be between 0 and 2')
-    .max(2, 'Ollama temperature must be between 0 and 2')
-    .optional(),
-  
-  ollamaMaxTokens: z.number()
-    .min(1, 'Ollama max tokens must be positive')
-    .optional(),
 });
 
 
 /**
  * Sanitizes input strings to prevent injection attacks
- * 
+ *
  * @param input - String to sanitize
  * @returns Sanitized string
  */
@@ -102,7 +92,7 @@ function sanitizeInput(input: string): string {
   if (!input || typeof input !== 'string') {
     return '';
   }
-  
+
   return input
     .replace(/\0/g, '')
     .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '')
@@ -111,35 +101,36 @@ function sanitizeInput(input: string): string {
 
 /**
  * POST /api/rag-comparison/query
- * 
- * Executes a query against an uploaded document using both RAG and Direct
- * pipelines, then compares the results.
- * 
+ *
+ * Executes a query against an uploaded document using the RAG pipeline and
+ * two independently configurable Direct (full-context) pipelines.
+ *
  * Request Body:
  * ```json
  * {
  *   "documentId": "doc-123",
  *   "query": "What is the main topic?",
- *   "model": "gpt-4o",
+ *   "modelA": "claude:claude-opus-5",
+ *   "modelB": "gemini:gemini-3.1-pro",
  *   "temperature": 0.7,
- *   "maxTokens": 1000,
+ *   "maxTokens": 4096,
  *   "topK": 5
  * }
  * ```
- * 
- * Response: QueryResponse with ComparisonResult
+ *
+ * Response: Server-Sent Events stream with rag/directA/directB result frames
  */
 export async function POST(request: NextRequest): Promise<Response> {
   console.log('\n╔════════════════════════════════════════╗');
   console.log('║     QUERY API ROUTE - START (STREAMING)║');
   console.log('╚════════════════════════════════════════╝');
   console.log('Timestamp:', new Date().toISOString());
-  
+
   try {
     // Parse and validate request body
     const body = await request.json();
     console.log('Request body:', JSON.stringify(body, null, 2));
-    
+
     let validatedData;
     try {
       validatedData = QueryRequestSchema.parse(body);
@@ -157,7 +148,7 @@ export async function POST(request: NextRequest): Promise<Response> {
           { status: 400 }
         );
       }
-      
+
       return NextResponse.json(
         {
           success: false,
@@ -171,33 +162,29 @@ export async function POST(request: NextRequest): Promise<Response> {
       documentId,
       query,
       filterId: requestFilterId,
-      model,
+      modelA,
+      modelB,
       temperature,
       maxTokens,
-      topK,
-      ollamaModel,
-      ollamaTemperature,
-      ollamaMaxTokens
+      topK
     } = validatedData;
 
     // Sanitize inputs
     const sanitizedDocumentId = sanitizeInput(documentId);
     const sanitizedQuery = sanitizeInput(query);
-    const sanitizedModel = sanitizeInput(model);
-    const sanitizedOllamaModel = ollamaModel ? sanitizeInput(ollamaModel) : undefined;
+    const sanitizedModelA = sanitizeInput(modelA);
+    const sanitizedModelB = sanitizeInput(modelB);
     const sanitizedFilterId = requestFilterId ? sanitizeInput(requestFilterId) : undefined;
-    
+
     console.log('Sanitized inputs:', {
       documentId: sanitizedDocumentId,
       query: sanitizedQuery.substring(0, 100) + '...',
       filterId: sanitizedFilterId,
-      model: sanitizedModel,
+      modelA: sanitizedModelA,
+      modelB: sanitizedModelB,
       temperature,
       maxTokens,
-      topK,
-      ollamaModel: sanitizedOllamaModel,
-      ollamaTemperature,
-      ollamaMaxTokens
+      topK
     });
 
     // Use processedContent from frontend if provided, otherwise retrieve from storage
@@ -205,23 +192,23 @@ export async function POST(request: NextRequest): Promise<Response> {
     // Use the filterId from the request if provided, otherwise try to get from storage
     let filterId: string | undefined = sanitizedFilterId;
     let storedDoc = getDocument(sanitizedDocumentId); // Always try to get from storage for metadata/filterId
-    
+
     if (body.processedContent && body.processedContent.trim().length > 0) {
       console.log('✅ Using processed content from frontend (batch upload)');
       documentContent = body.processedContent;
-      
+
       // Enhanced logging for multi-file uploads
       console.log('[Direct Query Debug] Content source: Frontend');
       console.log('[Direct Query Debug] Content length:', documentContent?.length || 0);
       console.log('[Direct Query Debug] Content preview (first 500 chars):',
         documentContent?.substring(0, 500) || '');
-      
+
       // Count document separators to verify all files are included
       const separatorPattern = /=== DOCUMENT:/g;
       const separatorMatches = documentContent?.match(separatorPattern);
       const documentCount = separatorMatches ? separatorMatches.length : 0;
       console.log('[Direct Query Debug] Number of documents in content:', documentCount);
-      
+
       if (documentCount > 1 && documentContent) {
         console.log('[Direct Query Debug] ✅ Multi-file content detected with', documentCount, 'documents');
         // Log each document header found
@@ -236,7 +223,7 @@ export async function POST(request: NextRequest): Promise<Response> {
       } else {
         console.log('[Direct Query Debug] ⚠️  No document separators found - may be single file or legacy format');
       }
-      
+
       // If no filterId in request, try to get from storage
       if (!filterId && storedDoc) {
         filterId = storedDoc.filterId;
@@ -248,7 +235,7 @@ export async function POST(request: NextRequest): Promise<Response> {
       console.log('[DEBUG] Storage state before retrieval:');
       debugStorage();
       console.log('[DEBUG] Looking for document ID:', sanitizedDocumentId);
-      
+
       if (!storedDoc) {
         console.warn('⚠️  Document not found in storage:', sanitizedDocumentId);
         console.log('This may affect Direct pipeline, but RAG can still work if document was indexed.');
@@ -260,25 +247,25 @@ export async function POST(request: NextRequest): Promise<Response> {
           chunkCount: storedDoc.metadata.chunkCount,
           contentLength: storedDoc.content.length
         });
-        
+
         documentContent = storedDoc.content;
         // If no filterId in request, use the one from storage
         if (!filterId) {
           filterId = storedDoc.filterId;
         }
-        
+
         // Enhanced logging for multi-file uploads
         console.log('[Direct Query Debug] Content source: Storage');
         console.log('[Direct Query Debug] Content length:', documentContent.length);
         console.log('[Direct Query Debug] Content preview (first 500 chars):',
           documentContent.substring(0, 500));
-        
+
         // Count document separators to verify all files are included
         const separatorPattern = /=== DOCUMENT:/g;
         const separatorMatches = documentContent.match(separatorPattern);
         const documentCount = separatorMatches ? separatorMatches.length : 0;
         console.log('[Direct Query Debug] Number of documents in accumulated content:', documentCount);
-        
+
         if (documentCount > 1) {
           console.log('[Direct Query Debug] ✅ Multi-file content detected with', documentCount, 'documents');
         } else if (documentCount === 1) {
@@ -289,31 +276,16 @@ export async function POST(request: NextRequest): Promise<Response> {
       }
     }
 
-    // Build RAG configuration
-    const ragConfig: RAGConfig = {
-      topK,
-      model: sanitizedModel,
-      temperature,
-    };
+    // Build RAG configuration (Model A powers the RAG pipeline's generation step)
+    const ragConfig: RAGConfig = { model: sanitizedModelA, topK, temperature };
     console.log('RAG config:', JSON.stringify(ragConfig, null, 2));
     console.log('Filter ID for RAG query:', filterId || 'none (will query all documents)');
 
-    // Build Direct configuration
-    const directConfig: DirectConfig = {
-      model: sanitizedModel,
-      temperature,
-      maxTokens,
-    };
-    console.log('Direct config:', JSON.stringify(directConfig, null, 2));
-
-    // Build Ollama configuration (qualified model id — direct-pipeline resolves it through
-    // the provider registry like any other provider; full route rework lands in Task 11)
-    const ollamaConfig: DirectConfig = {
-      model: 'ollama:' + (sanitizedOllamaModel || OLLAMA_CONFIG.defaultModel),
-      temperature: ollamaTemperature ?? temperature,
-      maxTokens: ollamaMaxTokens ?? maxTokens,
-    };
-    console.log('Ollama config:', JSON.stringify(ollamaConfig, null, 2));
+    // Build Direct A / Direct B configurations (independently selectable models)
+    const directAConfig: DirectConfig = { model: sanitizedModelA, temperature, maxTokens };
+    const directBConfig: DirectConfig = { model: sanitizedModelB, temperature, maxTokens };
+    console.log('Direct A config:', JSON.stringify(directAConfig, null, 2));
+    console.log('Direct B config:', JSON.stringify(directBConfig, null, 2));
 
     // Create a streaming response using Server-Sent Events
     const encoder = new TextEncoder();
@@ -353,11 +325,11 @@ export async function POST(request: NextRequest): Promise<Response> {
           filterId, // Use the resolved filterId
           createEventCallback(PipelineType.RAG)
         );
-        
+
         ragPromise
           .then((ragResult) => {
             console.log('🔵 RAG pipeline completed successfully');
-            
+
             // Stream the final result
             const data = JSON.stringify({
               type: 'rag',
@@ -371,92 +343,80 @@ export async function POST(request: NextRequest): Promise<Response> {
             const data = JSON.stringify({
               type: 'rag',
               success: false,
-              error: error instanceof Error ? error.message : 'RAG pipeline failed'
+              error: error instanceof Error ? error.message : 'RAG pipeline failed',
+              code: (error as { code?: string }).code
             });
             controller.enqueue(encoder.encode(`data: ${data}\n\n`));
           });
 
-        // Direct pipeline (Hybrid approach: GPT with full context + optional filter search)
-        // This is what the UI shows as "Direct Approach"
-        const directPromise = documentContent
-          ? hybridQuery(
-              sanitizedDocumentId,
-              documentContent,
-              sanitizedQuery,
-              directConfig,
-              createEventCallback(PipelineType.DIRECT_A),
-              filterId // Pass filterId for hybrid search capability
-            )
-          : Promise.reject(new Error('Document content not available for Direct pipeline'));
-
-        directPromise
-          .then((directResult) => {
-            console.log('🟢 Direct pipeline (Hybrid) completed successfully');
-            console.log('Direct pipeline answer length:', directResult.answer?.length || 0);
-            
-            // Stream the final result
-            const data = JSON.stringify({
-              type: 'direct',
-              success: true,
-              data: directResult
-            });
-            controller.enqueue(encoder.encode(`data: ${data}\n\n`));
-          })
-          .catch((error) => {
-            console.error('🟢 Direct pipeline (Hybrid) failed:', error);
-            console.error('Error details:', {
-              message: error instanceof Error ? error.message : 'Unknown error',
-              stack: error instanceof Error ? error.stack : undefined
-            });
-            const data = JSON.stringify({
-              type: 'direct',
-              success: false,
-              error: error instanceof Error ? error.message : 'Direct pipeline failed'
-            });
-            controller.enqueue(encoder.encode(`data: ${data}\n\n`));
-          });
-
-        // Ollama pipeline (Local LLM with full context)
-        // This is what the UI shows as "OLLAMA Pipeline"
-        const ollamaPromise = documentContent
+        // Direct A pipeline (full document context, Model A)
+        const directAPromise = documentContent
           ? directQuery(
               sanitizedDocumentId,
               documentContent,
               sanitizedQuery,
-              ollamaConfig,
-              createEventCallback(PipelineType.DIRECT_B),
-              PipelineType.DIRECT_B
+              directAConfig,
+              createEventCallback(PipelineType.DIRECT_A),
+              PipelineType.DIRECT_A
             )
-          : Promise.reject(new Error('Document content not available for Ollama pipeline'));
+          : Promise.reject(new Error('Document content not available for Direct A pipeline'));
 
-        ollamaPromise
-          .then((ollamaResult) => {
-            console.log('🟣 Ollama pipeline completed successfully');
-            console.log('Ollama pipeline answer length:', ollamaResult.answer?.length || 0);
-            console.log('Ollama pipeline answer preview:', ollamaResult.answer?.substring(0, 200) || 'No answer');
-            
+        directAPromise
+          .then((directAResult) => {
+            console.log('🟢 Direct A pipeline completed successfully');
+            console.log('Direct A pipeline answer length:', directAResult.answer?.length || 0);
+
             // Stream the final result
             const data = JSON.stringify({
-              type: 'ollama',
+              type: 'directA',
               success: true,
-              data: ollamaResult
+              data: directAResult
             });
             controller.enqueue(encoder.encode(`data: ${data}\n\n`));
           })
           .catch((error) => {
-            console.error('🟣 Ollama pipeline failed:', error);
-            console.error('Ollama error details:', {
-              message: error instanceof Error ? error.message : 'Unknown error',
-              stack: error instanceof Error ? error.stack : undefined,
-              ollamaConfig: {
-                model: ollamaConfig.model,
-                temperature: ollamaConfig.temperature
-              }
-            });
+            console.error('🟢 Direct A pipeline failed:', error);
             const data = JSON.stringify({
-              type: 'ollama',
+              type: 'directA',
               success: false,
-              error: error instanceof Error ? error.message : 'Ollama pipeline failed'
+              error: error instanceof Error ? error.message : 'Direct A pipeline failed',
+              code: (error as { code?: string }).code
+            });
+            controller.enqueue(encoder.encode(`data: ${data}\n\n`));
+          });
+
+        // Direct B pipeline (full document context, Model B)
+        const directBPromise = documentContent
+          ? directQuery(
+              sanitizedDocumentId,
+              documentContent,
+              sanitizedQuery,
+              directBConfig,
+              createEventCallback(PipelineType.DIRECT_B),
+              PipelineType.DIRECT_B
+            )
+          : Promise.reject(new Error('Document content not available for Direct B pipeline'));
+
+        directBPromise
+          .then((directBResult) => {
+            console.log('🟣 Direct B pipeline completed successfully');
+            console.log('Direct B pipeline answer length:', directBResult.answer?.length || 0);
+
+            // Stream the final result
+            const data = JSON.stringify({
+              type: 'directB',
+              success: true,
+              data: directBResult
+            });
+            controller.enqueue(encoder.encode(`data: ${data}\n\n`));
+          })
+          .catch((error) => {
+            console.error('🟣 Direct B pipeline failed:', error);
+            const data = JSON.stringify({
+              type: 'directB',
+              success: false,
+              error: error instanceof Error ? error.message : 'Direct B pipeline failed',
+              code: (error as { code?: string }).code
             });
             controller.enqueue(encoder.encode(`data: ${data}\n\n`));
           });
@@ -465,8 +425,8 @@ export async function POST(request: NextRequest): Promise<Response> {
         // Reuse the same promises to avoid duplicate execution
         await Promise.allSettled([
           ragPromise.catch(() => {}),
-          directPromise.catch(() => {}),
-          ollamaPromise.catch(() => {})
+          directAPromise.catch(() => {}),
+          directBPromise.catch(() => {})
         ]);
 
         console.log('\n========================================');
@@ -492,7 +452,7 @@ export async function POST(request: NextRequest): Promise<Response> {
 
   } catch (error) {
     console.error('Query execution error:', error);
-    
+
     // Handle JSON parsing errors
     if (error instanceof SyntaxError) {
       return NextResponse.json(
@@ -503,7 +463,7 @@ export async function POST(request: NextRequest): Promise<Response> {
         { status: 400 }
       );
     }
-    
+
     return NextResponse.json(
       {
         success: false,
@@ -516,7 +476,7 @@ export async function POST(request: NextRequest): Promise<Response> {
 
 /**
  * GET /api/rag-comparison/query
- * 
+ *
  * Returns information about the query endpoint.
  */
 export async function GET(): Promise<NextResponse> {
@@ -524,7 +484,7 @@ export async function GET(): Promise<NextResponse> {
     {
       endpoint: '/api/rag-comparison/query',
       method: 'POST',
-      description: 'Execute queries against uploaded documents using RAG, Direct, and Ollama approaches',
+      description: 'Execute queries against uploaded documents using the RAG pipeline and two independently configurable Direct (full-context) pipelines',
       parameters: {
         documentId: {
           type: 'string',
@@ -538,12 +498,19 @@ export async function GET(): Promise<NextResponse> {
           description: 'Question to ask about the document',
           validation: 'Non-empty string, max 10,000 characters'
         },
-        model: {
+        modelA: {
           type: 'string',
           required: false,
-          default: 'gpt-4o',
-          description: 'Model to use for RAG and Direct pipelines',
-          validation: 'Alphanumeric with hyphens'
+          default: DEFAULT_MODEL_A,
+          description: 'Qualified inference model id used by the RAG pipeline and the Direct A pipeline',
+          validation: 'provider:modelId, provider one of claude|gemini|ollama'
+        },
+        modelB: {
+          type: 'string',
+          required: false,
+          default: DEFAULT_MODEL_B,
+          description: 'Qualified inference model id used by the Direct B pipeline',
+          validation: 'provider:modelId, provider one of claude|gemini|ollama'
         },
         temperature: {
           type: 'number',
@@ -555,9 +522,9 @@ export async function GET(): Promise<NextResponse> {
         maxTokens: {
           type: 'number',
           required: false,
-          default: 1000,
+          default: 4096,
           description: 'Maximum tokens to generate',
-          validation: 'Positive integer, max 4096'
+          validation: 'Positive integer, max 8192'
         },
         topK: {
           type: 'number',
@@ -565,34 +532,14 @@ export async function GET(): Promise<NextResponse> {
           default: 5,
           description: 'Number of chunks to retrieve for RAG',
           validation: 'Integer between 1 and 20'
-        },
-        ollamaModel: {
-          type: 'string',
-          required: false,
-          description: 'Ollama model to use (e.g., llama3.2, mistral)',
-          validation: 'Alphanumeric with colons, dots, hyphens, and underscores'
-        },
-        ollamaTemperature: {
-          type: 'number',
-          required: false,
-          description: 'Temperature for Ollama generation (0-2)',
-          validation: 'Number between 0 and 2'
-        },
-        ollamaMaxTokens: {
-          type: 'number',
-          required: false,
-          description: 'Maximum tokens for Ollama to generate',
-          validation: 'Positive integer'
         }
       },
       response: {
         success: 'boolean',
         data: {
           rag: 'RAGResult with answer, sources, and metrics',
-          direct: 'DirectResult with answer and metrics',
-          ollama: 'OllamaResult with answer and metrics',
-          comparison: 'ComparisonMetrics with speed, tokens, cost, and context window comparisons',
-          summary: 'Summary with recommendation and insights'
+          directA: 'DirectResult with answer and metrics (Model A)',
+          directB: 'DirectResult with answer and metrics (Model B)'
         },
         error: 'Error message if request fails'
       },
@@ -600,13 +547,11 @@ export async function GET(): Promise<NextResponse> {
         request: {
           documentId: 'doc-123',
           query: 'What is the main topic of this document?',
-          model: 'gpt-4o',
+          modelA: DEFAULT_MODEL_A,
+          modelB: DEFAULT_MODEL_B,
           temperature: 0.7,
-          maxTokens: 1000,
-          topK: 5,
-          ollamaModel: 'llama3.2',
-          ollamaTemperature: 0.7,
-          ollamaMaxTokens: 1000
+          maxTokens: 4096,
+          topK: 5
         }
       }
     },
