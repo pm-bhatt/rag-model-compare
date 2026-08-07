@@ -62,7 +62,9 @@ export function CostComparisonChart({ data }: CostComparisonChartProps) {
       totalCost: data.directA.totalCost,
       color: COLORS.directA,
       queryCount: data.directA.queryCount,
-      isFree: false,
+      // Direct A/B are symmetric provider slots (Ollama, Claude, or Gemini via
+      // Vertex) — free-ness is a property of the model actually used, not the slot.
+      isFree: data.directA.totalCost === 0,
     });
   }
 
@@ -73,7 +75,7 @@ export function CostComparisonChart({ data }: CostComparisonChartProps) {
       totalCost: data.directB.totalCost,
       color: COLORS.directB,
       queryCount: data.directB.queryCount,
-      isFree: true,
+      isFree: data.directB.totalCost === 0,
     });
   }
 
@@ -290,11 +292,11 @@ export function CostComparisonChart({ data }: CostComparisonChartProps) {
         </div>
       </div>
 
-      {/* Cost savings note if Direct B (Ollama) is present */}
-      {data.directB && paidCosts.length > 0 && (
+      {/* Explain zero-cost entries whenever one is present, regardless of which slot */}
+      {costData.some((item) => item.isFree) && (
         <div className="mt-4 pt-4 border-t border-unkey-gray-700">
           <div className="text-xs text-unkey-gray-300 text-center">
-            💡 Direct B runs locally via Ollama and has no API costs
+            💡 Zero-cost entries indicate local Ollama models; Vertex models show real per-token costs
           </div>
         </div>
       )}

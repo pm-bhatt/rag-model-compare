@@ -176,7 +176,8 @@ export function ChartsTab() {
               {' '}<strong>Charts:</strong> Display aggregated metrics from {chartRange === 'all' ? `all ${chartData.totalQueries}` : `the last ${Math.min(10, chartData.totalQueries)}`} {chartData.totalQueries === 1 ? 'query' : 'queries'}.
               {' '}<strong>Storage:</strong> Up to 1000 queries are stored in browser localStorage. Use the "Show" selector above to toggle between viewing all stored queries or just the last 10.
               {' '}RAG timing includes both retrieval and generation phases shown as stacked bars.
-              {chartData.directB && ' Direct B runs locally via Ollama and has no API costs.'}
+              {(chartData.directA?.totalCost === 0 || chartData.directB?.totalCost === 0) &&
+                ' Zero-cost entries indicate local Ollama models; Vertex models show real per-token costs.'}
             </p>
           </div>
         </div>

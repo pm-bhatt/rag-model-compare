@@ -6,6 +6,13 @@ import { TabNavigation } from './TabNavigation';
 
 /**
  * Check if there's query history in localStorage
+ *
+ * Existence check only — reads the raw array without running it through
+ * migrateHistoryItem. Array-ness and length are invariant across every
+ * history item shape (v1/v2/v3), so migration cannot change this function's
+ * result; it is exempt from the "migrate wherever history is loaded" rule
+ * by construction, not by oversight. If this function ever starts reading
+ * an item field (e.g. to filter by result type), it must migrate first.
  */
 function hasQueryHistory(): boolean {
   if (typeof window === 'undefined') return false;
