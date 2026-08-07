@@ -292,9 +292,6 @@ export async function POST(request: NextRequest): Promise<Response> {
 
     // Build RAG configuration
     const ragConfig: RAGConfig = {
-      chunkStrategy: storedDoc?.metadata.strategy || 'fixed',
-      chunkSize: 512,
-      chunkOverlap: 50,
       topK,
       model: sanitizedModel,
       temperature,

@@ -339,21 +339,15 @@ export interface ComparisonResult {
 }
 
 /**
- * Configuration for RAG processing
+ * Configuration for the RAG pipeline (retrieval via OpenRAG, generation via the selected inference model).
  */
 export interface RAGConfig {
-  /** Chunking strategy to use */
-  chunkStrategy: ChunkStrategy;
-  /** Target chunk size in tokens */
-  chunkSize: number;
-  /** Overlap between chunks in tokens */
-  chunkOverlap: number;
-  /** Number of chunks to retrieve */
-  topK: number;
-  /** Model to use for generation */
+  /** Qualified inference model id, e.g. 'claude:claude-opus-5' */
   model: string;
-  /** Temperature for generation (0-1) */
+  /** Max chunks to retrieve (overridden by the knowledge filter's own limit when a filter is used) */
+  topK: number;
   temperature?: number;
+  maxTokens?: number;
 }
 
 /**

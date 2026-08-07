@@ -7,7 +7,6 @@
 
 import path from 'path';
 import { OpenRAGClient } from 'openrag-sdk';
-import { calculateCost, getModelPricing } from '@/lib/constants/models';
 import {
   getOpenRAGClient,
   handleOpenRAGError,
@@ -26,6 +25,10 @@ import {
   calculateCostBreakdown,
   calculateContextWindowBreakdown
 } from '../metrics/metrics-calculator';
+import { buildRagPrompt, RAG_SYSTEM_PROMPT } from './shared-prompt-builder';
+import { resolveInferenceClient } from '../clients/provider-registry';
+import { calculateInferenceCost } from '@/lib/constants/inference-models';
+import { InferencePipelineError } from '../clients/inference-client';
 import type {
   Chunk,
   DocumentMetadata,
@@ -98,18 +101,6 @@ export interface Source {
     end: number;
   };
 }
-
-/**
- * System prompt for RAG queries
- */
-const RAG_SYSTEM_PROMPT = `You are a helpful AI assistant that answers questions based on the provided context.
-
-Instructions:
-- Answer the question using ONLY the information from the provided context
-- If the context doesn't contain enough information to answer the question, say so clearly
-- Be concise and accurate
-- Cite specific parts of the context when relevant
-- Do not make up information or use knowledge outside the provided context`;
 
 /**
  * Custom error class for RAG pipeline errors
@@ -281,27 +272,6 @@ export async function addFilenameToFilter(
 }
 
 /**
- * Builds the system prompt for RAG queries
- * 
- * @param query - User query
- * @returns System prompt string
- * 
- * @example
- * ```typescript
- * const prompt = buildRAGPrompt("What is the main topic?");
- * ```
- */
-export function buildRAGPrompt(query: string): string {
-  const sanitizedQuery = sanitizeInput(query);
-  
-  return `${RAG_SYSTEM_PROMPT}
-
-User Question: ${sanitizedQuery}
-
-Please provide a clear and accurate answer based on the context provided.`;
-}
-
-/**
  * Extracts source citations from retrieved chunks
  * 
  * @param retrievedChunks - Array of retrieved chunks from RAG system
@@ -366,7 +336,7 @@ export function calculateMetrics(
 
   const totalTime = retrievalTime + generationTime;
   const totalTokens = inputTokens + outputTokens;
-  const cost = calculateCost(model, inputTokens, outputTokens);
+  const cost = calculateInferenceCost(model, inputTokens, outputTokens);
 
   return {
     totalTime,
@@ -639,24 +609,24 @@ export async function indexDocument(
 
 /**
  * Executes a RAG query against an indexed document
- * 
- * Performs retrieval using the OpenRAG SDK's chat method with automatic
- * retrieval, tracks timing metrics, and calculates costs.
- * 
+ *
+ * Retrieval-only semantic search via the OpenRAG SDK (`search.query`), followed
+ * by prompt assembly and generation via the selected inference model
+ * (Vertex Claude, Vertex Gemini, or Ollama, resolved through the provider registry).
+ * Retrieval and generation are timed independently.
+ *
  * @param documentId - Document identifier to query against
  * @param query - User query string
- * @param config - RAG configuration (model, topK, etc.)
+ * @param config - RAG configuration (qualified model id, topK, temperature, maxTokens)
  * @returns Promise resolving to RAG result with answer, sources, and metrics
- * @throws {RAGPipelineError} If query execution fails
- * 
+ * @throws {RAGPipelineError} If retrieval fails or no chunks are retrieved
+ * @throws {InferencePipelineError} If generation fails (propagated untouched)
+ *
  * @example
  * ```typescript
  * const result = await query('doc-123', 'What is the main topic?', {
- *   model: 'gpt-4-turbo',
+ *   model: 'claude:claude-opus-5',
  *   topK: 5,
- *   chunkStrategy: 'fixed',
- *   chunkSize: 512,
- *   chunkOverlap: 50
  * });
  * console.log('Answer:', result.answer);
  * console.log('Cost:', result.metrics.cost);
@@ -703,17 +673,6 @@ export async function query(
       );
     }
 
-    // Validate model
-    const pricing = getModelPricing(config.model);
-    if (!pricing) {
-      eventTracker.failEvent(validationEventId, `Unsupported model: ${config.model}`);
-      throw new RAGPipelineError(
-        `Unsupported model: ${config.model}`,
-        'UNSUPPORTED_MODEL',
-        { model: config.model }
-      );
-    }
-    
     eventTracker.completeEvent(validationEventId);
     eventTracker.completeEvent(initEventId);
 
@@ -760,155 +719,82 @@ export async function query(
     console.log('Filter limit (from config):', filterLimit);
     console.log('Filter scoreThreshold (from config):', filterScoreThreshold);
 
-    // Track RAG query time (single API call performs both retrieval and generation)
+    // Retrieval (OpenRAG semantic search — retrieval only, no generation)
     const retrievalStartTime = performance.now();
     const retrievalEventId = eventTracker.startEvent(
       ProcessingEventType.VECTOR_SEARCH,
-      'RAG Query (Retrieval + Generation)',
+      'OpenRAG semantic search (retrieval only)',
       { topK: filterLimit, filterId, model: config.model }
     );
-    console.log('OpenRAG client obtained');
-    console.log('[DEBUG] Client config:', {
-      hasApiKey: !!process.env.OPENRAG_API_KEY,
-      hasUrl: !!process.env.OPENRAG_URL,
-      url: process.env.OPENRAG_URL,
-      apiKeyLength: process.env.OPENRAG_API_KEY?.length
-    });
 
-    // Execute RAG query using OpenRAG SDK chat method
-    // This single API call performs both vector search/retrieval AND generation
-    // Use limit and scoreThreshold from filter configuration
-    const chatRequest: any = {
-      message: sanitizedQuery,
+    const searchResponse = await client.search.query(sanitizedQuery, {
       limit: filterLimit,
       scoreThreshold: filterScoreThreshold,
-      stream: false as const,
-    };
-    
-    // Only include filterId if one is provided
-    if (filterId) {
-      chatRequest.filterId = filterId;
-    }
-    
-    console.log('Chat request:', JSON.stringify(chatRequest, null, 2));
-    console.log(filterId ? 'Calling client.chat.create() with knowledge filter...' : 'Calling client.chat.create() without filter (all documents)...');
-    
-    const response = await client.chat.create(chatRequest);
-    
-    console.log('Response received from OpenRAG');
-    console.log('Response type:', typeof response);
-    console.log('Response keys:', response ? Object.keys(response) : 'null');
-    console.log('Response.response:', response?.response ? `${response.response.substring(0, 100)}...` : 'undefined');
-    console.log('Response.sources count:', response?.sources?.length || 0);
-
-    const retrievalEndTime = performance.now();
-    const retrievalTime = Math.round(retrievalEndTime - retrievalStartTime);
-    eventTracker.completeEvent(retrievalEventId, {
-      retrievalTime,
-      sourcesRetrieved: response?.sources?.length || 0,
-      responseLength: response?.response?.length || 0
+      ...(filterId ? { filterId } : {}),
     });
-    console.log('RAG query completed in:', retrievalTime, 'ms');
 
-    // Track generation time (estimate as 60% of total time)
-    const generationTime = Math.round(retrievalTime * 0.6);
-    console.log('Generation time (estimated):', generationTime, 'ms');
+    const retrievalTime = Math.round(performance.now() - retrievalStartTime);
+    const results = searchResponse.results ?? [];
+    eventTracker.completeEvent(retrievalEventId, { retrievalTime, chunksRetrieved: results.length });
 
-    // Track context assembly
-    const contextAssemblyEventId = eventTracker.startEvent(
-      ProcessingEventType.CONTEXT_ASSEMBLY,
-      'Assemble context from retrieved sources'
+    if (results.length === 0) {
+      throw new InferencePipelineError(
+        'no chunks retrieved for this query — check that documents are indexed and the knowledge filter matches them',
+        'NO_CHUNKS_RETRIEVED',
+        { documentId, filterId: filterId ?? 'none' }
+      );
+    }
+
+    // Prompt assembly
+    const promptEventId = eventTracker.startEvent(
+      ProcessingEventType.PROMPT_BUILDING,
+      'Build RAG prompt from retrieved chunks'
     );
-    
-    const answer = response.response || '';
-    console.log('Answer extracted, length:', answer.length);
+    const prompt = buildRagPrompt(results, sanitizedQuery);
+    eventTracker.completeEvent(promptEventId, { promptLength: prompt.length });
 
-    const sdkSources = response.sources || [];
-    console.log('SDK sources count:', sdkSources.length);
-    
-    const sourceChunks: Chunk[] = sdkSources.map((source, index) => ({
+    // Generation with the selected inference model
+    const { client: inferenceClient } = resolveInferenceClient(config.model);
+    const generationStartTime = performance.now();
+    const generationEventId = eventTracker.startEvent(
+      ProcessingEventType.API_CALL,
+      `Generate answer with ${config.model}`,
+      { model: config.model }
+    );
+    const generation = await inferenceClient.generate({
+      prompt,
+      temperature: config.temperature,
+      maxTokens: config.maxTokens ?? 4096,
+    });
+    const generationTime = Math.round(performance.now() - generationStartTime);
+    eventTracker.completeEvent(generationEventId, { generationTime, responseLength: generation.text.length });
+
+    const answer = generation.text;
+    const inputTokens = generation.inputTokens ?? estimateTokens(prompt);
+    const outputTokens = generation.outputTokens ?? estimateTokens(answer);
+    const systemPromptTokens = estimateTokens(RAG_SYSTEM_PROMPT);
+    const queryTokens = estimateTokens(sanitizedQuery);
+    const contextTokens = Math.max(inputTokens - systemPromptTokens - queryTokens, 0);
+
+    const sourceChunks: Chunk[] = results.map((source, index) => ({
       id: `source-${index}`,
       content: source.text,
       tokenCount: estimateTokens(source.text),
-      metadata: {
-        index,
-        startChar: 0,
-        endChar: source.text.length,
-        sourceId: source.filename
-      }
+      metadata: { index, startChar: 0, endChar: source.text.length, sourceId: source.filename },
     }));
-    
-    eventTracker.completeEvent(contextAssemblyEventId, {
-      chunksCreated: sourceChunks.length
-    });
-    console.log('Source chunks created:', sourceChunks.length);
-
-    // Track token estimation
-    const tokenEstimationEventId = eventTracker.startEvent(
-      ProcessingEventType.TOKEN_ESTIMATION,
-      'Estimate token usage for all components'
-    );
-    
-    const systemPromptTokens = estimateTokens(RAG_SYSTEM_PROMPT);
-    const queryTokens = estimateTokens(sanitizedQuery);
-    const retrievedContent = sdkSources.map(s => s.text).join('\n\n');
-    const contextTokens = estimateTokens(retrievedContent);
-    const inputTokens = systemPromptTokens + queryTokens + contextTokens;
-    const outputTokens = estimateTokens(answer);
-    
-    eventTracker.completeEvent(tokenEstimationEventId, {
-      inputTokens,
-      outputTokens,
-      totalTokens: inputTokens + outputTokens
-    });
-    
-    console.log('Input tokens:', inputTokens);
-    console.log('  - System prompt:', systemPromptTokens);
-    console.log('  - Query:', queryTokens);
-    console.log('  - Context:', contextTokens);
-    console.log('Output tokens:', outputTokens);
-
-    // Calculate per-source token breakdown
-    const perSourceTokens = sourceChunks.map(chunk => ({
-      sourceId: chunk.id,
-      tokens: chunk.tokenCount
-    }));
+    const perSourceTokens = sourceChunks.map((chunk) => ({ sourceId: chunk.id, tokens: chunk.tokenCount }));
 
     // Track metrics calculation
     const metricsCalcEventId = eventTracker.startEvent(
       ProcessingEventType.METRICS_CALCULATION,
       'Calculate performance metrics and breakdowns'
     );
-    
-    const metrics = calculateMetrics(
-      retrievalTime,
-      generationTime,
-      inputTokens,
-      outputTokens,
-      config.model
-    );
-    console.log('Metrics calculated:', JSON.stringify(metrics, null, 2));
 
-    // Pass retrievalTime as actualTotalTime since it represents the complete RAG query time
-    // The generationTime is just an estimate extracted from the total, not additive
-    const timingBreakdown = calculateTimingBreakdown(retrievalTime, generationTime, retrievalTime);
-    const tokenBreakdown = calculateTokenBreakdown(
-      systemPromptTokens,
-      queryTokens,
-      contextTokens,
-      outputTokens,
-      perSourceTokens
-    );
-    const costBreakdown = calculateCostBreakdown(
-      config.model,
-      inputTokens,
-      outputTokens,
-      true
-    );
-    const contextWindowBreakdown = calculateContextWindowBreakdown(
-      config.model,
-      inputTokens + outputTokens
-    );
+    const metrics = calculateMetrics(retrievalTime, generationTime, inputTokens, outputTokens, config.model);
+    const timingBreakdown = calculateTimingBreakdown(retrievalTime, generationTime, retrievalTime + generationTime);
+    const tokenBreakdown = calculateTokenBreakdown(systemPromptTokens, queryTokens, contextTokens, outputTokens, perSourceTokens);
+    const costBreakdown = calculateCostBreakdown(config.model, inputTokens, outputTokens, true);
+    const contextWindowBreakdown = calculateContextWindowBreakdown(config.model, inputTokens + outputTokens);
 
     const breakdown = {
       timing: timingBreakdown,
@@ -918,47 +804,37 @@ export async function query(
       metadata: {
         model: config.model,
         timestamp: new Date(),
-        generationTimeEstimated: true,
-        embeddingCostEstimated: true,
         notes: [
-          'Generation time is estimated as a portion of total time',
-          'Embedding costs are estimated and may vary by provider'
-        ]
-      }
+          'Retrieval and generation timed independently (real measurements)',
+          'Token counts from the provider API when available, estimated otherwise',
+        ],
+      },
     };
-    
-    eventTracker.completeEvent(metricsCalcEventId, {
-      cost: metrics.cost,
-      totalTokens: metrics.totalTokens
-    });
 
-    const result = {
+    eventTracker.completeEvent(metricsCalcEventId, { cost: metrics.cost, totalTokens: metrics.totalTokens });
+
+    return {
       answer,
       sources: sourceChunks,
       model: config.model,
-      embeddingModel: undefined, // Embedding model not currently tracked in RAGConfig
       metrics: {
         retrievalTime: metrics.retrievalTime,
         generationTime: metrics.generationTime,
         tokens: metrics.totalTokens,
         cost: metrics.cost,
         contextWindowUsage: contextWindowBreakdown.percentageUsed,
-        breakdown
+        breakdown,
       },
-      processingEvents: eventTracker.getEvents()
+      processingEvents: eventTracker.getEvents(),
     };
-    
-    console.log('=== RAG Pipeline Query Complete ===');
-    console.log('Result summary:', {
-      answerLength: result.answer.length,
-      sourcesCount: result.sources.length,
-      totalTokens: result.metrics.tokens,
-      cost: result.metrics.cost
-    });
-    
-    return result;
 
   } catch (error) {
+    // Provider/inference errors are already typed and carry their own error code — never
+    // remap them onto a different (OpenRAG) error shape.
+    if (error instanceof InferencePipelineError) {
+      throw error;
+    }
+
     // Handle OpenRAG SDK errors
     if (error instanceof RAGPipelineError) {
       throw error;
