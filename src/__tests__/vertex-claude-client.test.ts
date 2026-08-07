@@ -54,8 +54,23 @@ describe('VertexClaudeClient', () => {
     });
   });
 
+  it('throws EMPTY_RESPONSE when claude returns no text content', async () => {
+    mockCreate.mockResolvedValue({ ...okMessage, content: [], stop_reason: 'end_turn' });
+    await expect(client().generate({ prompt: 'hi' })).rejects.toMatchObject({
+      name: 'InferencePipelineError',
+      code: 'EMPTY_RESPONSE',
+    });
+  });
+
   it('maps 401/403 to AUTH_ERROR with an ADC remediation hint', async () => {
     mockCreate.mockRejectedValue(apiError(Anthropic.PermissionDeniedError, 403, 'denied'));
+    const err = await client().generate({ prompt: 'hi' }).catch((e) => e);
+    expect(err.code).toBe('AUTH_ERROR');
+    expect(err.message).toContain('gcloud auth application-default login');
+  });
+
+  it('maps 401 to AUTH_ERROR with an ADC remediation hint', async () => {
+    mockCreate.mockRejectedValue(apiError(Anthropic.AuthenticationError, 401, 'unauthorized'));
     const err = await client().generate({ prompt: 'hi' }).catch((e) => e);
     expect(err.code).toBe('AUTH_ERROR');
     expect(err.message).toContain('gcloud auth application-default login');
