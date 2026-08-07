@@ -71,7 +71,25 @@ describe('rag-pipeline query (search + generate)', () => {
   it('propagates provider AUTH_ERROR untouched (no silent substitution)', async () => {
     mockSearchQuery.mockResolvedValue({ results: [{ filename: 'a', text: 't', score: 0.9 }] });
     const { InferencePipelineError } = jest.requireActual('@/lib/rag-comparison/clients/inference-client');
-    mockGenerate.mockRejectedValue(new InferencePipelineError('denied', 'AUTH_ERROR'));
-    await expect(query('doc-1', 'q', CONFIG)).rejects.toMatchObject({ code: 'AUTH_ERROR' });
+    // Reference equality (not just a matching `code`) proves the error was rethrown as-is and
+    // never re-wrapped into a RAGPipelineError with a structurally-identical `code` field —
+    // the exact silent-substitution regression this test exists to catch.
+    const authError = new InferencePipelineError('denied', 'AUTH_ERROR');
+    mockGenerate.mockRejectedValue(authError);
+    await expect(query('doc-1', 'q', CONFIG)).rejects.toBe(authError);
+  });
+
+  it('falls back to token estimation when the provider does not report usage', async () => {
+    mockSearchQuery.mockResolvedValue({
+      results: [{ filename: 'kb.json', text: 'refunds take 5 days', score: 0.9 }],
+    });
+    // No inputTokens/outputTokens on the response — must engage the estimateTokens fallback.
+    mockGenerate.mockResolvedValue({ text: 'answer' });
+
+    const result = await query('doc-1', 'refund time?', CONFIG);
+
+    expect(result.answer).toBe('answer');
+    expect(result.metrics.tokens).toEqual(expect.any(Number));
+    expect(result.metrics.tokens).toBeGreaterThan(0);
   });
 });

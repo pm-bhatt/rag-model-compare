@@ -727,11 +727,18 @@ export async function query(
       { topK: filterLimit, filterId, model: config.model }
     );
 
-    const searchResponse = await client.search.query(sanitizedQuery, {
-      limit: filterLimit,
-      scoreThreshold: filterScoreThreshold,
-      ...(filterId ? { filterId } : {}),
-    });
+    const searchResponse = await client.search
+      .query(sanitizedQuery, {
+        limit: filterLimit,
+        scoreThreshold: filterScoreThreshold,
+        ...(filterId ? { filterId } : {}),
+      })
+      .catch((error) => {
+        // Fail the event before rethrowing so the SSE timeline doesn't freeze on STARTED —
+        // the error itself is rethrown untouched, never wrapped.
+        eventTracker.failEvent(retrievalEventId, error instanceof Error ? error.message : 'search.query failed');
+        throw error;
+      });
 
     const retrievalTime = Math.round(performance.now() - retrievalStartTime);
     const results = searchResponse.results ?? [];
@@ -761,11 +768,18 @@ export async function query(
       `Generate answer with ${config.model}`,
       { model: config.model }
     );
-    const generation = await inferenceClient.generate({
-      prompt,
-      temperature: config.temperature,
-      maxTokens: config.maxTokens ?? 4096,
-    });
+    const generation = await inferenceClient
+      .generate({
+        prompt,
+        temperature: config.temperature,
+        maxTokens: config.maxTokens ?? 4096,
+      })
+      .catch((error) => {
+        // Fail the event before rethrowing so the SSE timeline doesn't freeze on STARTED —
+        // the error itself is rethrown untouched, never wrapped.
+        eventTracker.failEvent(generationEventId, error instanceof Error ? error.message : 'generation failed');
+        throw error;
+      });
     const generationTime = Math.round(performance.now() - generationStartTime);
     eventTracker.completeEvent(generationEventId, { generationTime, responseLength: generation.text.length });
 
