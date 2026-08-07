@@ -51,7 +51,9 @@ export function CostComparisonChart({ data }: CostComparisonChartProps) {
       totalCost: data.rag.totalCost,
       color: COLORS.rag,
       queryCount: data.rag.queryCount,
-      isFree: false,
+      // RAG's generation model (Model A) can also be a free Ollama model —
+      // free-ness is a property of the model actually used, not the series.
+      isFree: data.rag.totalCost === 0,
     });
   }
 
