@@ -315,10 +315,12 @@ export function PerformanceTab({
                   <span>Direct A:</span>
                   <span>{formatCost(metrics.cost.directACost)}</span>
                 </div>
-                <div className={`flex justify-between items-center ${metrics.cost.cheapest === 'directB' ? 'text-orange-400 font-semibold' : 'text-unkey-gray-300'}`}>
-                  <span>Direct B:</span>
-                  <span>{formatCost(metrics.cost.directBCost)}</span>
-                </div>
+                {displayedResults.directB && (
+                  <div className={`flex justify-between items-center ${metrics.cost.cheapest === 'directB' ? 'text-orange-400 font-semibold' : 'text-unkey-gray-300'}`}>
+                    <span>Direct B:</span>
+                    <span>{formatCost(metrics.cost.directBCost)}</span>
+                  </div>
+                )}
               </div>
               {metrics.cost.cheapest && (
                 <div className="mt-4 pt-4 border-t border-unkey-gray-700">
