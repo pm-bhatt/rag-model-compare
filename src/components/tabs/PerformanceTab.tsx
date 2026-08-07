@@ -4,35 +4,41 @@ import { useState, useEffect } from 'react';
 
 type HistoryRange = 'last10' | 'all';
 import { RAGResult, DirectResult } from '@/types/rag-comparison';
-import { OllamaResult } from '@/types/ollama';
 import { QueryHistoryItem } from '@/types/tabs';
 import { MetricsTabProvider } from '@/contexts/MetricsTabContext';
 import { RagSection } from '@/components/results/RagSection';
-import { HybridSection } from '@/components/results/HybridSection';
 import { DirectSection } from '@/components/results/DirectSection';
 import { formatTime, formatCost } from '@/lib/utils/formatters';
 
-interface OllamaModelInfo {
-  name: string;
-  displayName: string;
-  supportsImages: boolean;
-}
-
 interface PerformanceTabProps {
   // Current results
-  ragResult?: RAGResult | null;
-  hybridResult?: DirectResult | null;
-  directResult?: OllamaResult | null;
-  
+  ragResult: RAGResult | null;
+  directAResult: DirectResult | null;
+  directBResult: DirectResult | null;
+
+  // Inference models (Model A drives RAG + Direct A; Model B drives Direct B)
+  modelA: string;
+  modelB: string;
+
   // Document info
   documentTokens?: number;
   processedContent?: string;
-  
-  // Ollama config
-  ollamaModel?: string;
-  availableOllamaModels?: OllamaModelInfo[];
-  isOllamaAvailable?: boolean;
 }
+
+type DisplayedResults = {
+  rag: RAGResult | null;
+  directA: DirectResult | null;
+  directB: DirectResult | null;
+};
+
+type ResultKey = 'rag' | 'directA' | 'directB';
+
+/** Display labels for the renamed comparison literals. */
+const RESULT_LABELS: Record<ResultKey, string> = {
+  rag: 'RAG',
+  directA: 'Direct A',
+  directB: 'Direct B',
+};
 
 /**
  * PerformanceTab - Detailed metrics and query history
@@ -45,21 +51,20 @@ interface PerformanceTabProps {
  */
 export function PerformanceTab({
   ragResult,
-  hybridResult,
-  directResult,
+  directAResult,
+  directBResult,
+  modelA,
+  modelB,
   documentTokens,
   processedContent,
-  ollamaModel,
-  availableOllamaModels,
-  // isOllamaAvailable is available but not currently used in this component
 }: PerformanceTabProps) {
   const [queryHistory, setQueryHistory] = useState<QueryHistoryItem[]>([]);
   const [historyRange, setHistoryRange] = useState<HistoryRange>('all');
   const [selectedHistoryId, setSelectedHistoryId] = useState<string>('current');
-  const [displayedResults, setDisplayedResults] = useState({
+  const [displayedResults, setDisplayedResults] = useState<DisplayedResults>({
     rag: ragResult,
-    hybrid: hybridResult,
-    direct: directResult,
+    directA: directAResult,
+    directB: directBResult,
   });
 
   // Load query history from localStorage
@@ -85,65 +90,73 @@ export function PerformanceTab({
     if (selectedHistoryId === 'current') {
       setDisplayedResults({
         rag: ragResult,
-        hybrid: hybridResult,
-        direct: directResult,
+        directA: directAResult,
+        directB: directBResult,
       });
     } else {
       const historyItem = queryHistory.find((item) => item.id === selectedHistoryId);
       if (historyItem) {
         setDisplayedResults({
           rag: historyItem.ragResult,
-          hybrid: historyItem.hybridResult,
-          direct: historyItem.directResult,
+          // field names migrate in a later task
+          directA: historyItem.hybridResult,
+          // field names migrate in a later task
+          directB: historyItem.directResult,
         });
       }
     }
-  }, [selectedHistoryId, ragResult, hybridResult, directResult, queryHistory]);
+  }, [selectedHistoryId, ragResult, directAResult, directBResult, queryHistory]);
 
-  const hasResults = displayedResults.rag || displayedResults.hybrid || displayedResults.direct;
+  const hasResults = displayedResults.rag || displayedResults.directA || displayedResults.directB;
 
   // Calculate comparison metrics
   const getComparisonMetrics = () => {
-    if (!displayedResults.rag || !displayedResults.hybrid) return null;
+    if (!displayedResults.rag || !displayedResults.directA) return null;
+
+    const hasDirectB = !!displayedResults.directB;
 
     const ragTime = displayedResults.rag.metrics.breakdown?.timing.totalTime ?? displayedResults.rag.metrics.retrievalTime;
-    const hybridTime = displayedResults.hybrid.metrics.generationTime;
-    const directTime = displayedResults.direct?.metrics.generationTime || 0;
+    const directATime = displayedResults.directA.metrics.generationTime;
+    const directBTime = displayedResults.directB?.metrics.generationTime || 0;
 
     const ragTokens = displayedResults.rag.metrics.tokens;
-    const hybridTokens = displayedResults.hybrid.metrics.tokens;
-    const directTokens = displayedResults.direct?.metrics.tokens || 0;
+    const directATokens = displayedResults.directA.metrics.tokens;
+    const directBTokens = displayedResults.directB?.metrics.tokens || 0;
 
     const ragCost = displayedResults.rag.metrics.cost;
-    const hybridCost = displayedResults.hybrid.metrics.cost;
-    const directCost = 0; // Always free (Ollama)
+    const directACost = displayedResults.directA.metrics.cost;
+    const directBCost = displayedResults.directB?.metrics.cost || 0;
 
     return {
       speed: {
-        fastest: directTime > 0 && directTime < ragTime && directTime < hybridTime
-          ? 'direct'
-          : ragTime < hybridTime
+        fastest: (hasDirectB && directBTime < ragTime && directBTime < directATime
+          ? 'directB'
+          : ragTime < directATime
           ? 'rag'
-          : 'hybrid',
+          : 'directA') as ResultKey,
         ragTime,
-        hybridTime,
-        directTime,
+        directATime,
+        directBTime,
       },
       tokens: {
-        lowest: directTokens > 0 && directTokens < ragTokens && directTokens < hybridTokens
-          ? 'direct'
-          : ragTokens < hybridTokens
+        lowest: (hasDirectB && directBTokens < ragTokens && directBTokens < directATokens
+          ? 'directB'
+          : ragTokens < directATokens
           ? 'rag'
-          : 'hybrid',
+          : 'directA') as ResultKey,
         ragTokens,
-        hybridTokens,
-        directTokens,
+        directATokens,
+        directBTokens,
       },
       cost: {
-        cheapest: directCost === 0 ? 'direct' : ragCost < hybridCost ? 'rag' : 'hybrid',
+        cheapest: (hasDirectB && directBCost < ragCost && directBCost < directACost
+          ? 'directB'
+          : ragCost < directACost
+          ? 'rag'
+          : 'directA') as ResultKey,
         ragCost,
-        hybridCost,
-        directCost,
+        directACost,
+        directBCost,
       },
     };
   };
@@ -173,7 +186,7 @@ export function PerformanceTab({
               <label htmlFor="queryHistory" className="block text-sm font-medium text-unkey-gray-200">
                 Query History
               </label>
-              
+
               {/* History Range Selector */}
               <div className="flex items-center gap-2">
                 <label htmlFor="historyRange" className="text-sm font-medium text-unkey-gray-300 whitespace-nowrap">
@@ -194,7 +207,7 @@ export function PerformanceTab({
                 </select>
               </div>
             </div>
-            
+
             <select
               id="queryHistory"
               value={selectedHistoryId}
@@ -209,7 +222,7 @@ export function PerformanceTab({
                 </option>
               ))}
             </select>
-            
+
             <p className="mt-2 text-xs text-unkey-gray-400">
               Showing {filteredHistory.length} of {queryHistory.length} stored {queryHistory.length === 1 ? 'query' : 'queries'}
             </p>
@@ -232,21 +245,21 @@ export function PerformanceTab({
                   <span>RAG:</span>
                   <span>{formatTime(metrics.speed.ragTime)}</span>
                 </div>
-                <div className={`flex justify-between items-center ${metrics.speed.fastest === 'hybrid' ? 'text-purple-400 font-semibold' : 'text-unkey-gray-300'}`}>
-                  <span>Hybrid:</span>
-                  <span>{formatTime(metrics.speed.hybridTime)}</span>
+                <div className={`flex justify-between items-center ${metrics.speed.fastest === 'directA' ? 'text-purple-400 font-semibold' : 'text-unkey-gray-300'}`}>
+                  <span>Direct A:</span>
+                  <span>{formatTime(metrics.speed.directATime)}</span>
                 </div>
-                {metrics.speed.directTime > 0 && (
-                  <div className={`flex justify-between items-center ${metrics.speed.fastest === 'direct' ? 'text-orange-400 font-semibold' : 'text-unkey-gray-300'}`}>
-                    <span>Direct:</span>
-                    <span>{formatTime(metrics.speed.directTime)}</span>
+                {metrics.speed.directBTime > 0 && (
+                  <div className={`flex justify-between items-center ${metrics.speed.fastest === 'directB' ? 'text-orange-400 font-semibold' : 'text-unkey-gray-300'}`}>
+                    <span>Direct B:</span>
+                    <span>{formatTime(metrics.speed.directBTime)}</span>
                   </div>
                 )}
               </div>
               {metrics.speed.fastest && (
                 <div className="mt-4 pt-4 border-t border-unkey-gray-700">
                   <span className="text-sm text-unkey-gray-400">
-                    Winner: <span className="text-white font-semibold capitalize">{metrics.speed.fastest}</span>
+                    Winner: <span className="text-white font-semibold">{RESULT_LABELS[metrics.speed.fastest]}</span>
                   </span>
                 </div>
               )}
@@ -265,21 +278,21 @@ export function PerformanceTab({
                   <span>RAG:</span>
                   <span>{metrics.tokens.ragTokens.toLocaleString()}</span>
                 </div>
-                <div className={`flex justify-between items-center ${metrics.tokens.lowest === 'hybrid' ? 'text-purple-400 font-semibold' : 'text-unkey-gray-300'}`}>
-                  <span>Hybrid:</span>
-                  <span>{metrics.tokens.hybridTokens.toLocaleString()}</span>
+                <div className={`flex justify-between items-center ${metrics.tokens.lowest === 'directA' ? 'text-purple-400 font-semibold' : 'text-unkey-gray-300'}`}>
+                  <span>Direct A:</span>
+                  <span>{metrics.tokens.directATokens.toLocaleString()}</span>
                 </div>
-                {metrics.tokens.directTokens > 0 && (
-                  <div className={`flex justify-between items-center ${metrics.tokens.lowest === 'direct' ? 'text-orange-400 font-semibold' : 'text-unkey-gray-300'}`}>
-                    <span>Direct:</span>
-                    <span>{metrics.tokens.directTokens.toLocaleString()}</span>
+                {metrics.tokens.directBTokens > 0 && (
+                  <div className={`flex justify-between items-center ${metrics.tokens.lowest === 'directB' ? 'text-orange-400 font-semibold' : 'text-unkey-gray-300'}`}>
+                    <span>Direct B:</span>
+                    <span>{metrics.tokens.directBTokens.toLocaleString()}</span>
                   </div>
                 )}
               </div>
               {metrics.tokens.lowest && (
                 <div className="mt-4 pt-4 border-t border-unkey-gray-700">
                   <span className="text-sm text-unkey-gray-400">
-                    Most Efficient: <span className="text-white font-semibold capitalize">{metrics.tokens.lowest}</span>
+                    Most Efficient: <span className="text-white font-semibold">{RESULT_LABELS[metrics.tokens.lowest]}</span>
                   </span>
                 </div>
               )}
@@ -298,19 +311,19 @@ export function PerformanceTab({
                   <span>RAG:</span>
                   <span>{formatCost(metrics.cost.ragCost)}</span>
                 </div>
-                <div className={`flex justify-between items-center ${metrics.cost.cheapest === 'hybrid' ? 'text-purple-400 font-semibold' : 'text-unkey-gray-300'}`}>
-                  <span>Hybrid:</span>
-                  <span>{formatCost(metrics.cost.hybridCost)}</span>
+                <div className={`flex justify-between items-center ${metrics.cost.cheapest === 'directA' ? 'text-purple-400 font-semibold' : 'text-unkey-gray-300'}`}>
+                  <span>Direct A:</span>
+                  <span>{formatCost(metrics.cost.directACost)}</span>
                 </div>
-                <div className={`flex justify-between items-center ${metrics.cost.cheapest === 'direct' ? 'text-orange-400 font-semibold' : 'text-unkey-gray-300'}`}>
-                  <span>Direct:</span>
-                  <span>{formatCost(metrics.cost.directCost)}</span>
+                <div className={`flex justify-between items-center ${metrics.cost.cheapest === 'directB' ? 'text-orange-400 font-semibold' : 'text-unkey-gray-300'}`}>
+                  <span>Direct B:</span>
+                  <span>{formatCost(metrics.cost.directBCost)}</span>
                 </div>
               </div>
               {metrics.cost.cheapest && (
                 <div className="mt-4 pt-4 border-t border-unkey-gray-700">
                   <span className="text-sm text-unkey-gray-400">
-                    Most Affordable: <span className="text-white font-semibold capitalize">{metrics.cost.cheapest}</span>
+                    Most Affordable: <span className="text-white font-semibold">{RESULT_LABELS[metrics.cost.cheapest]}</span>
                   </span>
                 </div>
               )}
@@ -330,32 +343,23 @@ export function PerformanceTab({
               processingEvents={displayedResults.rag?.processingEvents}
               hideAnswer={true}
               hideTimeline={true}
-              inferenceModel={ollamaModel}
+              inferenceModel={modelA}
             />
-            
-            <HybridSection
-              directResult={displayedResults.hybrid || null}
-              isQuerying={false}
-              error={null}
-              documentTokens={documentTokens}
-              processedContent={processedContent}
-              processingEvents={displayedResults.hybrid?.processingEvents}
-              hideAnswer={true}
-              hideTimeline={true}
-              inferenceModel={ollamaModel}
-            />
-            
+
             <DirectSection
-              ollamaResult={displayedResults.direct || null}
-              isQuerying={false}
-              error={null}
-              documentTokens={documentTokens}
-              processedContent={processedContent}
-              selectedModel={ollamaModel}
-              availableModels={availableOllamaModels}
-              processingEvents={displayedResults.direct?.processingEvents}
-              hideAnswer={true}
-              hideTimeline={true}
+              title="Direct · Model A"
+              modelId={modelA}
+              result={displayedResults.directA}
+              hideAnswer
+              hideTimeline
+            />
+
+            <DirectSection
+              title="Direct · Model B"
+              modelId={modelB}
+              result={displayedResults.directB}
+              hideAnswer
+              hideTimeline
             />
           </div>
         ) : (
@@ -377,11 +381,11 @@ export function PerformanceTab({
                   />
                 </svg>
               </div>
-              
+
               <h3 className="text-2xl sm:text-3xl font-bold text-white">
                 No Results Yet
               </h3>
-              
+
               <p className="text-unkey-gray-300 leading-relaxed">
                 Execute a query to see detailed performance metrics and comparisons.
                 Results will appear here with breakdowns of timing, tokens, cost, and context window usage.

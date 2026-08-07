@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { RAGResult } from '@/types/rag-comparison';
 import { ProcessingEvent, PipelineType } from '@/types/processing-events';
+import { formatModelDisplayName } from '@/lib/constants/inference-models';
 import { ExpandableText } from '../shared/ExpandableText';
 import { MetricsBreakdownPanel } from './MetricsBreakdownPanel';
 import { ProcessingTimeline } from '../processing/ProcessingTimeline';
@@ -167,10 +168,7 @@ export function RagSection({
                 <h4 className="text-sm font-medium text-unkey-gray-400 mb-2">Model Configuration</h4>
                 <div className="flex items-center gap-2">
                   <span className="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-success/20 text-success border border-success/30">
-                    {inferenceModel}
-                  </span>
-                  <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-success/10 text-success">
-                    Local
+                    {formatModelDisplayName(inferenceModel)}
                   </span>
                 </div>
               </div>

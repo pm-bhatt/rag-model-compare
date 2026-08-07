@@ -415,16 +415,14 @@ function HomeContent() {
 
               {/* Performance Tab */}
               <TabPanel tabId="performance" activeTab={activeTab}>
-                {/* PerformanceTab props renamed in a later task */}
                 <PerformanceTab
                   ragResult={ragResult}
-                  hybridResult={directAResult}
-                  directResult={directBResult}
+                  directAResult={directAResult}
+                  directBResult={directBResult}
+                  modelA={modelA}
+                  modelB={modelB}
                   documentTokens={uploadResult?.ragTokens}
                   processedContent={uploadResult?.directProcessedText}
-                  ollamaModel={modelA}
-                  availableOllamaModels={availableOllamaModels}
-                  isOllamaAvailable={isOllamaAvailable}
                 />
               </TabPanel>
 

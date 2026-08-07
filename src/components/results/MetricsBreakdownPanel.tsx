@@ -9,7 +9,7 @@ import { useMetricsTab } from '@/contexts/MetricsTabContext';
 
 interface MetricsBreakdownPanelProps {
   breakdown: DetailedMetricsBreakdown;
-  pipelineType: 'rag' | 'direct' | 'ollama';
+  pipelineType: 'rag' | 'direct';
   documentTokens?: number;
 }
 
