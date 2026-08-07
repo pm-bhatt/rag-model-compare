@@ -401,7 +401,7 @@ export async function query(
   queryText: string,
   config: DirectConfig,
   eventCallback?: (event: ProcessingEvent) => void,
-  pipeline: PipelineType = PipelineType.OLLAMA
+  pipeline: PipelineType = PipelineType.DIRECT_B
 ): Promise<DirectResult> {
   // Initialize event tracker with optional callback for real-time streaming
   const eventTracker = new ProcessingEventTracker(eventCallback, pipeline);

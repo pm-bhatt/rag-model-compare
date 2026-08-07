@@ -537,7 +537,7 @@ export async function query(
   filterId?: string
 ): Promise<DirectResult> {
   // Initialize event tracker with optional callback for real-time streaming
-  const eventTracker = new ProcessingEventTracker(eventCallback, PipelineType.DIRECT);
+  const eventTracker = new ProcessingEventTracker(eventCallback, PipelineType.DIRECT_A);
   
   try {
     // Track initialization

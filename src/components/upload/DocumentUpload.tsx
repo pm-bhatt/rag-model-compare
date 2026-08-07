@@ -308,7 +308,7 @@ export function DocumentUpload({
                                 events: updatedEvents,
                               },
                             };
-                          } else if (pipeline === PipelineType.DIRECT) {
+                          } else if (pipeline === PipelineType.DIRECT_A) {
                             // Check if event already exists (same ID), update it; otherwise append
                             const currentEvents = prev.directProgress.events || [];
                             const existingIndex = currentEvents.findIndex(e => e.id === event.id);
@@ -343,7 +343,7 @@ export function DocumentUpload({
                               result,
                             },
                           } : prev);
-                        } else if (pipeline === PipelineType.DIRECT) {
+                        } else if (pipeline === PipelineType.DIRECT_A) {
                           directResult = result;
                           directCompleted = true;
                           console.log('[DocumentUpload] Direct pipeline complete, result:', {
@@ -375,7 +375,7 @@ export function DocumentUpload({
                               error,
                             },
                           } : prev);
-                        } else if (pipeline === PipelineType.DIRECT) {
+                        } else if (pipeline === PipelineType.DIRECT_A) {
                           directCompleted = true;
                           directResult = { success: false, error };
                           setStreamingProgress(prev => prev ? {
@@ -677,7 +677,7 @@ export function DocumentUpload({
                                 events: updatedEvents,
                               },
                             };
-                          } else if (pipeline === PipelineType.DIRECT) {
+                          } else if (pipeline === PipelineType.DIRECT_A) {
                             // Check if event already exists (same ID), update it; otherwise append
                             const currentEvents = prev.directProgress.events || [];
                             const existingIndex = currentEvents.findIndex(e => e.id === event.id);
@@ -712,7 +712,7 @@ export function DocumentUpload({
                               result,
                             },
                           } : prev);
-                        } else if (pipeline === PipelineType.DIRECT) {
+                        } else if (pipeline === PipelineType.DIRECT_A) {
                           directResult = result;
                           directCompleted = true;
                           setStreamingProgress(prev => prev ? {
@@ -739,7 +739,7 @@ export function DocumentUpload({
                               error,
                             },
                           } : prev);
-                        } else if (pipeline === PipelineType.DIRECT) {
+                        } else if (pipeline === PipelineType.DIRECT_A) {
                           directCompleted = true;
                           directResult = { success: false, error };
                           setStreamingProgress(prev => prev ? {

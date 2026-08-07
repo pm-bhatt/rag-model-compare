@@ -39,7 +39,7 @@ export function DirectAnswerSection({
       {/* Processing Timeline */}
       {processingEvents && processingEvents.length > 0 && (
         <ProcessingTimeline
-          pipeline={PipelineType.OLLAMA}
+          pipeline={PipelineType.DIRECT_B}
           events={processingEvents}
         />
       )}

@@ -100,8 +100,8 @@ export interface ProcessingEvent {
  */
 export enum PipelineType {
   RAG = 'rag',
-  DIRECT = 'direct',
-  OLLAMA = 'ollama',
+  DIRECT_A = 'directA',
+  DIRECT_B = 'directB',
 }
 
 /**

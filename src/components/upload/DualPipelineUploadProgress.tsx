@@ -201,7 +201,7 @@ export function DualPipelineUploadProgress({
           pipelineName="RAG"
         />
         <PipelineProgressCard
-          pipeline={PipelineType.DIRECT}
+          pipeline={PipelineType.DIRECT_A}
           progress={directProgress}
           pipelineName="Direct"
         />

@@ -122,9 +122,9 @@ function getPipelineColor(pipeline: PipelineType): string {
   switch (pipeline) {
     case PipelineType.RAG:
       return 'text-success';
-    case PipelineType.DIRECT:
+    case PipelineType.DIRECT_A:
       return 'text-blue';
-    case PipelineType.OLLAMA:
+    case PipelineType.DIRECT_B:
       return 'text-purple-400';
     default:
       return 'text-unkey-gray-400';

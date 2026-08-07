@@ -199,8 +199,8 @@ export async function POST(request: NextRequest): Promise<Response> {
         // Track start times for cumulative time calculation
         const pipelineStartTimes: Record<PipelineType, number> = {
           [PipelineType.RAG]: Date.now(),
-          [PipelineType.DIRECT]: Date.now(),
-          [PipelineType.OLLAMA]: Date.now() // Not used in upload, but needed for type
+          [PipelineType.DIRECT_A]: Date.now(),
+          [PipelineType.DIRECT_B]: Date.now() // Not used in upload, but needed for type
         };
 
         // Helper to send events
@@ -217,7 +217,7 @@ export async function POST(request: NextRequest): Promise<Response> {
 
         // Create event callbacks for each pipeline
         const ragEventCallback = (event: any) => sendEvent(PipelineType.RAG, event);
-        const directEventCallback = (event: any) => sendEvent(PipelineType.DIRECT, event);
+        const directEventCallback = (event: any) => sendEvent(PipelineType.DIRECT_A, event);
 
         console.log(`✅ Using knowledge filter: ${filterId}`);
 
@@ -277,7 +277,7 @@ export async function POST(request: NextRequest): Promise<Response> {
           .then((result) => {
             controller.enqueue(encoder.encode(`data: ${JSON.stringify({
               type: 'pipeline_complete',
-              pipeline: PipelineType.DIRECT,
+              pipeline: PipelineType.DIRECT_A,
               result
             })}\n\n`));
             checkAndClose();
@@ -285,7 +285,7 @@ export async function POST(request: NextRequest): Promise<Response> {
           .catch((error) => {
             controller.enqueue(encoder.encode(`data: ${JSON.stringify({
               type: 'pipeline_error',
-              pipeline: PipelineType.DIRECT,
+              pipeline: PipelineType.DIRECT_A,
               error: error instanceof Error ? error.message : 'Unknown error'
             })}\n\n`));
             checkAndClose();
@@ -585,7 +585,7 @@ async function processDirectPipeline(
   eventCallback: (event: any) => void,
   isMultiFile: boolean = false
 ): Promise<any> {
-  const tracker = new ProcessingEventTracker(eventCallback, PipelineType.DIRECT);
+  const tracker = new ProcessingEventTracker(eventCallback, PipelineType.DIRECT_A);
 
   try {
     // File validation

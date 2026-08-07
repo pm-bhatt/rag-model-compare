@@ -326,8 +326,8 @@ export async function POST(request: NextRequest): Promise<Response> {
         // Track start times for cumulative time calculation
         const pipelineStartTimes = {
           [PipelineType.RAG]: Date.now(),
-          [PipelineType.DIRECT]: Date.now(),
-          [PipelineType.OLLAMA]: Date.now()
+          [PipelineType.DIRECT_A]: Date.now(),
+          [PipelineType.DIRECT_B]: Date.now()
         };
 
         // Helper function to create event callback for real-time streaming
@@ -384,7 +384,7 @@ export async function POST(request: NextRequest): Promise<Response> {
               documentContent,
               sanitizedQuery,
               directConfig,
-              createEventCallback(PipelineType.DIRECT),
+              createEventCallback(PipelineType.DIRECT_A),
               filterId // Pass filterId for hybrid search capability
             )
           : Promise.reject(new Error('Document content not available for Direct pipeline'));
@@ -424,8 +424,8 @@ export async function POST(request: NextRequest): Promise<Response> {
               documentContent,
               sanitizedQuery,
               ollamaConfig,
-              createEventCallback(PipelineType.OLLAMA),
-              PipelineType.OLLAMA
+              createEventCallback(PipelineType.DIRECT_B),
+              PipelineType.DIRECT_B
             )
           : Promise.reject(new Error('Document content not available for Ollama pipeline'));
 

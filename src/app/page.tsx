@@ -255,7 +255,7 @@ function HomeContent() {
                   }
                   return [...prev, event];
                 });
-              } else if (pipeline === PipelineType.DIRECT) {
+              } else if (pipeline === PipelineType.DIRECT_A) {
                 setHybridProcessingEvents(prev => {
                   const existingIndex = prev.findIndex(e => e.id === event.id);
                   if (existingIndex >= 0) {
@@ -265,7 +265,7 @@ function HomeContent() {
                   }
                   return [...prev, event];
                 });
-              } else if (pipeline === PipelineType.OLLAMA) {
+              } else if (pipeline === PipelineType.DIRECT_B) {
                 setDirectProcessingEvents(prev => {
                   const existingIndex = prev.findIndex(e => e.id === event.id);
                   if (existingIndex >= 0) {

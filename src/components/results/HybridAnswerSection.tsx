@@ -39,7 +39,7 @@ export function HybridAnswerSection({
       {/* Processing Timeline */}
       {processingEvents && processingEvents.length > 0 && (
         <ProcessingTimeline
-          pipeline={PipelineType.DIRECT}
+          pipeline={PipelineType.DIRECT_A}
           events={processingEvents}
         />
       )}
