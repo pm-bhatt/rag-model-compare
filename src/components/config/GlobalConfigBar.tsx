@@ -184,7 +184,7 @@ export function GlobalConfigBar({
               </svg>
               <p>
                 Model A powers the RAG and Direct A columns; Model B powers Direct B.
-                Costs use each model's published Vertex rates.
+                Costs use each model&apos;s published Vertex rates.
               </p>
             </div>
           </div>

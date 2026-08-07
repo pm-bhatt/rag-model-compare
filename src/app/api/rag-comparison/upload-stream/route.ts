@@ -63,7 +63,7 @@ function validateFile(file: File): void {
  * Batch filter update mechanism for concurrent uploads
  * Collects filenames and updates filter once after all uploads complete
  */
-let pendingFilterUpdates: Set<string> = new Set();
+const pendingFilterUpdates: Set<string> = new Set();
 let filterUpdateTimer: NodeJS.Timeout | null = null;
 const FILTER_UPDATE_DELAY = 2000; // Wait 2 seconds after last file before updating filter
 

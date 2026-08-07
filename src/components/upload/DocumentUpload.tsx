@@ -1534,7 +1534,7 @@ export function DocumentUpload({
               ))}
             </div>
             <p className="text-xs text-blue-300 mt-2">
-              Enable "Overwrite existing files" to re-index these files in OpenSearch.
+              Enable &quot;Overwrite existing files&quot; to re-index these files in OpenSearch.
             </p>
           </div>
         )}

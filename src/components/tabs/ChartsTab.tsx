@@ -71,7 +71,7 @@ export function ChartsTab() {
               Execute some queries to see performance charts and comparisons. Up to 1000 queries are stored and can be visualized here.
             </p>
             <div className="bg-unkey-teal/10 border border-unkey-teal/30 rounded-lg p-4 text-sm text-left">
-              <p className="font-semibold text-unkey-teal mb-2">What you'll see:</p>
+              <p className="font-semibold text-unkey-teal mb-2">What you&apos;ll see:</p>
               <ul className="space-y-1 text-unkey-gray-300">
                 <li>• Response time comparisons (RAG vs Direct A vs Direct B)</li>
                 <li>• Token usage analysis (average and total)</li>
@@ -174,7 +174,7 @@ export function ChartsTab() {
             <p className="text-xs text-unkey-gray-300 leading-relaxed">
               <strong>Total Counters:</strong> Show cumulative queries executed across all time ({counters.totalQueries} total).
               {' '}<strong>Charts:</strong> Display aggregated metrics from {chartRange === 'all' ? `all ${chartData.totalQueries}` : `the last ${Math.min(10, chartData.totalQueries)}`} {chartData.totalQueries === 1 ? 'query' : 'queries'}.
-              {' '}<strong>Storage:</strong> Up to 1000 queries are stored in browser localStorage. Use the "Show" selector above to toggle between viewing all stored queries or just the last 10.
+              {' '}<strong>Storage:</strong> Up to 1000 queries are stored in browser localStorage. Use the &quot;Show&quot; selector above to toggle between viewing all stored queries or just the last 10.
               {' '}RAG timing includes both retrieval and generation phases shown as stacked bars.
               {(chartData.directA?.totalCost === 0 || chartData.directB?.totalCost === 0) &&
                 ' Zero-cost entries indicate local Ollama models; Vertex models show real per-token costs.'}

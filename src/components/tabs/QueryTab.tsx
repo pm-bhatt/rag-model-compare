@@ -195,7 +195,7 @@ export function QueryTab({
 
             <p className="text-unkey-gray-300 leading-relaxed">
               Enter your question above to compare RAG and Direct approaches across your selected models.
-              All three pipelines will run in parallel, and you'll see real-time processing updates.
+              All three pipelines will run in parallel, and you&apos;ll see real-time processing updates.
             </p>
           </div>
         </div>

@@ -191,7 +191,7 @@ export async function POST(request: NextRequest): Promise<Response> {
     let documentContent: string | undefined;
     // Use the filterId from the request if provided, otherwise try to get from storage
     let filterId: string | undefined = sanitizedFilterId;
-    let storedDoc = getDocument(sanitizedDocumentId); // Always try to get from storage for metadata/filterId
+    const storedDoc = getDocument(sanitizedDocumentId); // Always try to get from storage for metadata/filterId
 
     if (body.processedContent && body.processedContent.trim().length > 0) {
       console.log('✅ Using processed content from frontend (batch upload)');

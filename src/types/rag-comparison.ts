@@ -2,7 +2,6 @@
  * Core type definitions for RAG comparison application
  */
 
-import type { OllamaConfig, OllamaResult } from './ollama';
 import type { ProcessingEvent } from './processing-events';
 
 /**
@@ -255,90 +254,6 @@ export interface DirectResult {
 }
 
 /**
- * Comparison metrics between RAG, hybrid, and Ollama approaches
- */
-export interface ComparisonMetrics {
-  /** Speed comparison */
-  speed: {
-    /** RAG total time (retrieval + generation) in ms */
-    ragTotal: number;
-    /** Hybrid generation time in ms */
-    directTotal: number;
-    /** Ollama generation time in ms (optional) */
-    ollamaTotal?: number;
-    /** Percentage difference (positive means RAG is faster) */
-    difference: number;
-  };
-  /** Token usage comparison */
-  tokens: {
-    /** Tokens used by RAG approach */
-    rag: number;
-    /** Tokens used by hybrid approach */
-    direct: number;
-    /** Tokens used by Ollama approach (optional) */
-    ollama?: number;
-    /** Percentage difference (positive means RAG uses fewer) */
-    difference: number;
-  };
-  /** Cost comparison */
-  cost: {
-    /** Cost of RAG approach in USD */
-    rag: number;
-    /** Cost of hybrid approach in USD */
-    direct: number;
-    /** Cost of Ollama approach in USD (optional, always $0) */
-    ollama?: number;
-    /** Percentage difference (positive means RAG is cheaper) */
-    difference: number;
-  };
-  /** Context window usage comparison */
-  contextWindow: {
-    /** Percentage used by RAG approach */
-    ragUsage: number;
-    /** Percentage used by hybrid approach */
-    directUsage: number;
-    /** Percentage used by Ollama approach (optional) */
-    ollamaUsage?: number;
-    /** Difference in percentage points */
-    difference: number;
-  };
-  /** Quality comparison (if available) */
-  quality?: {
-    /** RAG answer quality score (0-1) */
-    ragScore?: number;
-    /** Hybrid answer quality score (0-1) */
-    directScore?: number;
-    /** Ollama answer quality score (0-1) */
-    ollamaScore?: number;
-    /** Difference in quality scores */
-    difference?: number;
-  };
-}
-
-/**
- * Complete comparison result between RAG, hybrid, and Ollama approaches
- */
-export interface ComparisonResult {
-  /** RAG approach result */
-  rag: RAGResult;
-  /** Hybrid approach result */
-  direct: DirectResult;
-  /** Ollama approach result (optional) */
-  ollama?: OllamaResult;
-  /** Comparative metrics */
-  comparison: ComparisonMetrics;
-  /** Summary and recommendations */
-  summary: {
-    /** Which approach performed better overall */
-    recommendation: 'rag' | 'direct' | 'ollama' | 'similar';
-    /** Key insights from the comparison */
-    insights: string[];
-    /** Timestamp of the comparison */
-    timestamp: Date;
-  };
-}
-
-/**
  * Configuration for the RAG pipeline (retrieval via OpenRAG, generation via the selected inference model).
  */
 export interface RAGConfig {
@@ -360,22 +275,6 @@ export interface DirectConfig {
   temperature?: number;
   /** Maximum tokens to generate */
   maxTokens?: number;
-}
-
-/**
- * Query request parameters
- */
-export interface QueryRequest {
-  /** The user's question */
-  query: string;
-  /** RAG configuration */
-  ragConfig: RAGConfig;
-  /** Direct query configuration */
-  directConfig: DirectConfig;
-  /** Ollama configuration (optional) */
-  ollamaConfig?: OllamaConfig;
-  /** Document ID to query against */
-  documentId?: string;
 }
 
 /**
