@@ -106,4 +106,41 @@ User Question: ${sanitizedQuery}
 Please provide a clear and accurate answer. Use the primary document context above as your main source, but you may also search and reference additional documents from the knowledge base if needed.`;
 }
 
-// Made with Bob
+/** System prompt for RAG queries (moved from rag-pipeline.ts). */
+export const RAG_SYSTEM_PROMPT = `You are a helpful AI assistant that answers questions based on the provided context.
+
+Instructions:
+- Answer the question using ONLY the information from the provided context
+- If the context doesn't contain enough information to answer the question, say so clearly
+- Be concise and accurate
+- Cite specific parts of the context when relevant
+- Do not make up information or use knowledge outside the provided context`;
+
+export interface RagChunk {
+  filename: string;
+  text: string;
+  score: number;
+}
+
+/** Assembles the retrieval-augmented prompt: system prompt + attributed chunks + query. */
+export function buildRagPrompt(chunks: RagChunk[], query: string): string {
+  const sanitizedQuery = sanitizeInput(query);
+  const context = chunks
+    .map(
+      (chunk, index) =>
+        `[Source ${index + 1}: ${sanitizeInput(chunk.filename)} (relevance ${chunk.score.toFixed(2)})]\n${sanitizeInput(chunk.text)}`
+    )
+    .join('\n\n---\n\n');
+
+  return `${RAG_SYSTEM_PROMPT}
+
+=== RETRIEVED CONTEXT START ===
+
+${context}
+
+=== RETRIEVED CONTEXT END ===
+
+User Question: ${sanitizedQuery}
+
+Please provide a clear and accurate answer based on the retrieved context above.`;
+}
