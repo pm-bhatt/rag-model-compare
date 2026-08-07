@@ -119,7 +119,7 @@ export function GlobalConfigBar({
                       <button
                         type="button"
                         onClick={() => testConnection('A', modelA)}
-                        className="text-xs text-primary hover:underline mt-1"
+                        className="text-xs text-unkey-teal-400 hover:underline mt-1"
                       >
                         Test connection
                       </button>
@@ -153,7 +153,7 @@ export function GlobalConfigBar({
                       <button
                         type="button"
                         onClick={() => testConnection('B', modelB)}
-                        className="text-xs text-primary hover:underline mt-1"
+                        className="text-xs text-unkey-teal-400 hover:underline mt-1"
                       >
                         Test connection
                       </button>
