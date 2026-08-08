@@ -115,7 +115,7 @@ export function DirectAnswerSection({
                 🎯 {result.metrics.tokens.toLocaleString()} tokens
               </span>
               <span>
-                💰 ${result.metrics.cost.toFixed(4)}
+                {result.metrics.cost === 0 ? '💰 Free (local)' : `💰 $${result.metrics.cost.toFixed(4)}`}
               </span>
             </div>
           </div>

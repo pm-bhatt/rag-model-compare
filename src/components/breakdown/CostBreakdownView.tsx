@@ -210,8 +210,12 @@ export function CostBreakdownView({ cost, tokens, modelId }: CostBreakdownViewPr
         </p>
       </div>
 
-      {/* Pricing Source Info */}
-      {pricing && (
+      {/* Pricing Source Info — skip for local Ollama models: there's no
+          external pricing page to verify (inference is free/local), so the
+          "Official Pricing" link would otherwise point at ollama.ai for a
+          $0 cost with nothing to substantiate. providerLabel is the id
+          prefix before ':' (see QUALIFIED_MODEL_ID_REGEX), e.g. "ollama". */}
+      {pricing && providerLabel !== 'ollama' && (
         <div className="bg-unkey-gray-850 rounded-unkey-md p-3 border border-unkey-gray-700">
           <div className="flex items-start gap-2">
             <svg className="w-4 h-4 text-unkey-gray-400 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">

@@ -129,13 +129,20 @@ export async function POST(request: NextRequest): Promise<Response> {
   try {
     // Parse and validate request body
     const body = await request.json();
-    console.log('Request body:', JSON.stringify(body, null, 2));
 
     let validatedData;
     try {
       validatedData = QueryRequestSchema.parse(body);
-      console.log('Validation successful');
-      console.log('Validated data:', JSON.stringify(validatedData, null, 2));
+      // Redacted request log: never log document/query text (processedContent
+      // can be an entire uploaded document) — lengths and model/filter ids only.
+      console.log('Query request:', JSON.stringify({
+        documentId: body.documentId,
+        queryLength: body.query?.length,
+        processedContentLength: body.processedContent?.length,
+        modelA: body.modelA,
+        modelB: body.modelB,
+        filterId: body.filterId
+      }));
     } catch (error) {
       console.error('Validation error:', error);
       if (error instanceof z.ZodError) {

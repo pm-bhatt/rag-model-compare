@@ -52,6 +52,26 @@ describe('rag-pipeline query (search + generate)', () => {
     expect(result.metrics.generationTime).toBeGreaterThanOrEqual(0);
   });
 
+  it('does not fabricate an embedding cost in the breakdown (matches headline metrics.cost)', async () => {
+    // Regression: calculateCostBreakdown was called with includeEmbedding=true,
+    // adding a hardcoded $0.0001 "embedding cost" that (a) diverged
+    // breakdown.cost.totalCost from the headline metrics.cost, (b) broke the
+    // rendered input+output=total formula, and (c) showed a nonzero cost for
+    // free local models. Both totals are derived from the same pricing, so
+    // they must never diverge.
+    mockSearchQuery.mockResolvedValue({
+      results: [{ filename: 'kb.json', text: 'refunds take 5 days', score: 0.9 }],
+    });
+    mockGenerate.mockResolvedValue({ text: 'Refunds take 5 days.', inputTokens: 400, outputTokens: 20 });
+
+    const result = await query('doc-1', 'refund time?', CONFIG);
+
+    const costBreakdown = result.metrics.breakdown?.cost;
+    expect(costBreakdown).toBeDefined();
+    expect(costBreakdown!.totalCost).toBeCloseTo(costBreakdown!.inputCost + costBreakdown!.outputCost, 10);
+    expect(result.metrics.cost).toBeCloseTo(costBreakdown!.totalCost, 10);
+  });
+
   it('uses the knowledge filter limit/scoreThreshold and passes filterId', async () => {
     mockFilterGet.mockResolvedValue({ name: 'f', queryData: { limit: 3, scoreThreshold: 0.6 } });
     mockSearchQuery.mockResolvedValue({ results: [{ filename: 'a', text: 't', score: 0.8 }] });

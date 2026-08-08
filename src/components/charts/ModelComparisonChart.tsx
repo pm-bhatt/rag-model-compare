@@ -13,6 +13,7 @@ import {
   ModelAggregationResult,
 } from '@/lib/utils/model-aggregator';
 import { formatTime, formatTokens } from '@/lib/utils/formatters';
+import { formatModelDisplayName } from '@/lib/constants/inference-models';
 
 /**
  * Props for ModelComparisonChart component
@@ -103,10 +104,11 @@ function MetricSection({
 
           return (
             <div key={modelName} className="flex items-center gap-4">
-              {/* Model name with query count */}
+              {/* Model name with query count (aggregation is keyed by qualified
+                  id; format for display here, at the render boundary) */}
               <div className="w-32 text-sm font-medium text-unkey-gray-200 text-right flex-shrink-0">
-                <div className="truncate" title={modelName}>
-                  {modelName}
+                <div className="truncate" title={formatModelDisplayName(modelName)}>
+                  {formatModelDisplayName(modelName)}
                 </div>
                 <div className="text-xs text-unkey-gray-400">
                   {metrics.queryCount} {metrics.queryCount === 1 ? 'query' : 'queries'}
@@ -166,8 +168,8 @@ function MetricSection({
                 className="w-3 h-3 rounded-full flex-shrink-0"
                 style={{ backgroundColor: getModelColor(index) }}
               />
-              <span className="text-unkey-gray-300 truncate max-w-[150px]" title={modelName}>
-                {modelName}
+              <span className="text-unkey-gray-300 truncate max-w-[150px]" title={formatModelDisplayName(modelName)}>
+                {formatModelDisplayName(modelName)}
               </span>
             </div>
           ))}

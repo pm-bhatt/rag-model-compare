@@ -287,7 +287,7 @@ function HomeContent() {
               setIsQuerying(false);
 
               // Save to query history
-              if (finalRagResult || finalDirectAResult) {
+              if (finalRagResult || finalDirectAResult || finalDirectBResult) {
                 saveQuery(query, finalRagResult, finalDirectAResult, finalDirectBResult);
                 setQueryCount(prev => prev + 1);
               }

@@ -5,7 +5,6 @@
 
 import { QueryHistoryItem } from '@/types/tabs';
 import { RAGResult, DirectResult } from '@/types/rag-comparison';
-import { formatModelDisplayName } from '@/lib/constants/inference-models';
 
 /**
  * Aggregated metrics for a single model across all pipelines
@@ -62,7 +61,7 @@ function extractRAGModelUsage(result: RAGResult): ModelUsage | null {
   const totalTime = result.metrics.breakdown?.timing.totalTime ?? result.metrics.retrievalTime;
 
   return {
-    model: formatModelDisplayName(result.model),
+    model: result.model,
     time: totalTime,
     tokens: result.metrics.tokens,
     cost: result.metrics.cost,
@@ -79,7 +78,7 @@ function extractDirectAModelUsage(result: DirectResult): ModelUsage | null {
   }
 
   return {
-    model: formatModelDisplayName(result.model),
+    model: result.model,
     time: result.metrics.generationTime,
     tokens: result.metrics.tokens,
     cost: result.metrics.cost,
@@ -96,7 +95,7 @@ function extractDirectBModelUsage(result: DirectResult): ModelUsage | null {
   }
 
   return {
-    model: formatModelDisplayName(result.model),
+    model: result.model,
     time: result.metrics.generationTime,
     tokens: result.metrics.tokens,
     cost: result.metrics.cost, // $0 for local Ollama models; real cost for Vertex Claude/Gemini
@@ -114,16 +113,19 @@ function extractDirectBModelUsage(result: DirectResult): ModelUsage | null {
  * each usage is counted separately in the aggregation.
  *
  * @param history - Array of query history items to aggregate
- * @returns Object mapping display-formatted model names (via formatModelDisplayName)
- *   to their aggregated metrics
+ * @returns Object mapping qualified model ids (e.g. 'claude:claude-opus-5')
+ *   to their aggregated metrics. Keying by the qualified id (rather than a
+ *   display name) prevents two distinct models from colliding into one
+ *   bucket when their display names happen to match. Format for display
+ *   with formatModelDisplayName at render time.
  *
  * @example
  * ```typescript
  * const history = getQueryHistory();
  * const modelMetrics = aggregateByModel(history);
  *
- * // Access metrics for a specific model (keyed by display name, not qualified id)
- * const claudeMetrics = modelMetrics['Claude Opus 5'];
+ * // Access metrics for a specific model (keyed by qualified id)
+ * const claudeMetrics = modelMetrics['claude:claude-opus-5'];
  * console.log(`Average time: ${claudeMetrics.avgTime}ms`);
  * console.log(`Total cost: $${claudeMetrics.totalCost}`);
  * ```

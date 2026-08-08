@@ -807,7 +807,7 @@ export async function query(
     const metrics = calculateMetrics(retrievalTime, generationTime, inputTokens, outputTokens, config.model);
     const timingBreakdown = calculateTimingBreakdown(retrievalTime, generationTime, retrievalTime + generationTime);
     const tokenBreakdown = calculateTokenBreakdown(systemPromptTokens, queryTokens, contextTokens, outputTokens, perSourceTokens);
-    const costBreakdown = calculateCostBreakdown(config.model, inputTokens, outputTokens, true);
+    const costBreakdown = calculateCostBreakdown(config.model, inputTokens, outputTokens, false);
     const contextWindowBreakdown = calculateContextWindowBreakdown(config.model, inputTokens + outputTokens);
 
     const breakdown = {
