@@ -90,7 +90,7 @@ export function DocumentUpload({
 
   // Helper function to validate file types
   const isValidFileType = (file: File): boolean => {
-    const validExtensions = ['.txt', '.md', '.pdf', '.docx', '.doc'];
+    const validExtensions = ['.txt', '.md', '.json', '.pdf', '.docx', '.doc'];
     return validExtensions.some(ext => file.name.toLowerCase().endsWith(ext));
   };
 
@@ -1228,7 +1228,7 @@ export function DocumentUpload({
           <input
             ref={fileInputRef}
             type="file"
-            accept=".txt,.md,.pdf,.docx,.doc"
+            accept=".txt,.md,.json,.pdf,.docx,.doc"
             multiple
             {...(uploadMode === 'folder' ? { webkitdirectory: '' } : {})}
             onChange={handleFileSelect}

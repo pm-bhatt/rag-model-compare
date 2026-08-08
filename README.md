@@ -170,7 +170,7 @@ A live check against real Vertex AI and OpenRAG — not part of the automated te
    curl "http://localhost:3020/api/inference/health?model=gemini:gemini-3.1-pro"
    ```
    A `{"ok":false,"code":...,"message":...}` response tells you what to fix: `AUTH_ERROR` → re-run the ADC login or check `GOOGLE_CLOUD_PROJECT`; `MODEL_NOT_FOUND` → check the model ID or try `CLAUDE_VERTEX_REGION=global` / a different `GEMINI_VERTEX_LOCATION`.
-5. **Upload a test document** on the Ingest tab — any `.txt`, `.md`, `.pdf`, `.docx`, or `.doc` file.
+5. **Upload a test document** on the Ingest tab — your bot's JSON knowledge file (or any `.txt`, `.md`, `.pdf`, `.docx`, or `.doc` file).
 6. **Run one query** on the Query tab — enter any question about the document and submit.
 7. **Verify the results:**
    - All three columns (**RAG · Model A**, **Direct · Model A**, **Direct · Model B**) return an answer.
@@ -187,7 +187,7 @@ A live check against real Vertex AI and OpenRAG — not part of the automated te
 
 ### 2. Upload Documents (Ingest Tab)
 - Drag & drop or browse for files
-- Supported: TXT, MD, PDF, DOCX, DOC
+- Supported: TXT, MD, JSON, PDF, DOCX, DOC
 - Documents processed for both RAG indexing and Direct full-document storage, side by side
 - View processing results and statistics
 

@@ -51,8 +51,8 @@ function validateFile(file: File): void {
     throw error;
   }
 
-  // Additional validation
-  const allowedExtensions = ['.txt', '.pdf', '.docx', '.md'];
+  // Additional validation — mirrors document-processor.ts's ALLOWED_EXTENSIONS
+  const allowedExtensions = ['.txt', '.md', '.json', '.pdf', '.docx', '.doc'];
   const ext = path.extname(file.name).toLowerCase();
   if (!allowedExtensions.includes(ext)) {
     throw new Error(`Unsupported file type: ${ext}. Allowed: ${allowedExtensions.join(', ')}`);
