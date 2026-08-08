@@ -16,6 +16,7 @@
 import { randomUUID } from 'crypto';
 import { estimateTokens } from '@/lib/utils/token-estimator';
 import type { Chunk, ChunkStrategy } from '@/types/rag-comparison';
+import { ALLOWED_UPLOAD_EXTENSIONS } from '@/lib/constants/upload-extensions';
 
 /**
  * Maximum file size allowed (150MB)
@@ -35,9 +36,10 @@ const ALLOWED_MIME_TYPES = [
 ] as const;
 
 /**
- * Allowed file extensions
+ * Allowed file extensions — sourced from the single canonical allowlist
+ * (see src/lib/constants/upload-extensions.ts) shared with the upload UI and route.
  */
-const ALLOWED_EXTENSIONS = ['.txt', '.md', '.json', '.pdf', '.docx', '.doc'] as const;
+const ALLOWED_EXTENSIONS = ALLOWED_UPLOAD_EXTENSIONS;
 
 /**
  * Default chunking parameters

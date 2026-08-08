@@ -9,6 +9,7 @@ import { NextRequest } from 'next/server';
 import path from 'path';
 import { z } from 'zod';
 import { parseDocument } from '@/lib/rag-comparison/processing/document-processor';
+import { ALLOWED_UPLOAD_EXTENSIONS } from '@/lib/constants/upload-extensions';
 import { storeDocument, getDocument } from '@/lib/rag-comparison/processing/document-storage';
 import { indexDocument as ragIndexDocument } from '@/lib/rag-comparison/pipelines/rag-pipeline';
 import { loadDocument as directLoadDocument } from '@/lib/rag-comparison/pipelines/direct-pipeline';
@@ -51,11 +52,10 @@ function validateFile(file: File): void {
     throw error;
   }
 
-  // Additional validation — mirrors document-processor.ts's ALLOWED_EXTENSIONS
-  const allowedExtensions = ['.txt', '.md', '.json', '.pdf', '.docx', '.doc'];
+  // Additional validation — canonical allowlist, shared with the upload UI and document processor
   const ext = path.extname(file.name).toLowerCase();
-  if (!allowedExtensions.includes(ext)) {
-    throw new Error(`Unsupported file type: ${ext}. Allowed: ${allowedExtensions.join(', ')}`);
+  if (!ALLOWED_UPLOAD_EXTENSIONS.includes(ext as typeof ALLOWED_UPLOAD_EXTENSIONS[number])) {
+    throw new Error(`Unsupported file type: ${ext}. Allowed: ${ALLOWED_UPLOAD_EXTENSIONS.join(', ')}`);
   }
 }
 

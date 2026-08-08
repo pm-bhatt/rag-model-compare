@@ -8,6 +8,7 @@ import { HybridUploadResult } from './HybridUploadResult';
 import { StreamingProgressData } from '@/components/tabs/IngestTab';
 import { useFilter } from '@/contexts/FilterContext';
 import { Spinner } from '../ui/Spinner';
+import { ALLOWED_UPLOAD_EXTENSIONS, UPLOAD_ACCEPT_ATTRIBUTE } from '@/lib/constants/upload-extensions';
 
 interface UploadStatus {
   status: 'idle' | 'uploading' | 'processing' | 'success' | 'partial' | 'error';
@@ -90,8 +91,7 @@ export function DocumentUpload({
 
   // Helper function to validate file types
   const isValidFileType = (file: File): boolean => {
-    const validExtensions = ['.txt', '.md', '.json', '.pdf', '.docx', '.doc'];
-    return validExtensions.some(ext => file.name.toLowerCase().endsWith(ext));
+    return ALLOWED_UPLOAD_EXTENSIONS.some(ext => file.name.toLowerCase().endsWith(ext));
   };
 
   // Helper function to format file sizes
@@ -1228,7 +1228,7 @@ export function DocumentUpload({
           <input
             ref={fileInputRef}
             type="file"
-            accept=".txt,.md,.json,.pdf,.docx,.doc"
+            accept={UPLOAD_ACCEPT_ATTRIBUTE}
             multiple
             {...(uploadMode === 'folder' ? { webkitdirectory: '' } : {})}
             onChange={handleFileSelect}
