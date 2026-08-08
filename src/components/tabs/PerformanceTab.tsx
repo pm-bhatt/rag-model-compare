@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 
 type HistoryRange = 'last10' | 'all';
 import { RAGResult, DirectResult } from '@/types/rag-comparison';
@@ -62,11 +62,6 @@ export function PerformanceTab({
   const [queryHistory, setQueryHistory] = useState<QueryHistoryItem[]>([]);
   const [historyRange, setHistoryRange] = useState<HistoryRange>('all');
   const [selectedHistoryId, setSelectedHistoryId] = useState<string>('current');
-  const [displayedResults, setDisplayedResults] = useState<DisplayedResults>({
-    rag: ragResult,
-    directA: directAResult,
-    directB: directBResult,
-  });
 
   // Load query history from localStorage
   useEffect(() => {
@@ -89,24 +84,31 @@ export function PerformanceTab({
     }
   }, []);
 
-  // Update displayed results when selection changes
-  useEffect(() => {
-    if (selectedHistoryId === 'current') {
-      setDisplayedResults({
-        rag: ragResult,
-        directA: directAResult,
-        directB: directBResult,
-      });
-    } else {
+  // Results to display: either the current live results, or a selected history
+  // entry's results. Pure derived state — every input (selectedHistoryId,
+  // ragResult, directAResult, directBResult, queryHistory) is already available
+  // at render time, so this is computed with useMemo rather than mirrored into
+  // state via an effect (no external system to synchronize with; see
+  // react-hooks/set-state-in-effect). A selectedHistoryId with no matching
+  // queryHistory entry (dropdown options are generated from queryHistory itself,
+  // so this shouldn't happen in practice) falls back to the current results
+  // rather than freezing on a stale value.
+  const displayedResults: DisplayedResults = useMemo(() => {
+    if (selectedHistoryId !== 'current') {
       const historyItem = queryHistory.find((item) => item.id === selectedHistoryId);
       if (historyItem) {
-        setDisplayedResults({
+        return {
           rag: historyItem.ragResult,
           directA: historyItem.directAResult,
           directB: historyItem.directBResult,
-        });
+        };
       }
     }
+    return {
+      rag: ragResult,
+      directA: directAResult,
+      directB: directBResult,
+    };
   }, [selectedHistoryId, ragResult, directAResult, directBResult, queryHistory]);
 
   const hasResults = displayedResults.rag || displayedResults.directA || displayedResults.directB;

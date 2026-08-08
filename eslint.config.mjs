@@ -25,16 +25,39 @@ import nextConfig from 'eslint-config-next';
  * `version === 'detect'`) without disabling any rules. Bump this string
  * when `react` is upgraded; remove the workaround entirely once an
  * eslint-plugin-react release supports ESLint 10's context API.
+ * This block has no `files` filter, so it applies wherever nextConfig's own
+ * "next" block already applies (`**\/*.{js,jsx,mjs,ts,tsx,mts,cts}`) — the
+ * same broad set of files that register eslint-plugin-react's rules, which is
+ * exactly what needs the crash workaround. `no-console`/`prefer-const` are
+ * core ESLint rules (no plugin needed) so they're safe globally too.
+ *
+ * The `@typescript-eslint/*` rules are in a separate, `files`-scoped block
+ * below: that plugin is registered only by nextConfig's "next/typescript"
+ * sub-config (`**\/*.ts`, `**\/*.tsx`). Referencing `@typescript-eslint/*`
+ * rules from an unscoped block would apply them to every file nextConfig's
+ * "next" block matches too — including plain `.js`/`.mjs` config files
+ * (jest.config.js, next.config.js, count-tokens.js, this very file) — where
+ * the plugin was never registered, and ESLint hard-crashes with "could not
+ * find plugin @typescript-eslint" rather than just skipping the rule.
  */
 export default [
   ...nextConfig,
   {
+    // Upstream eslint-config-next@16/ESLint 10 incompatibility crashes core
+    // JS linting (scopeManager.addGlobals TypeError, reproduced with bare
+    // nextConfig) — root JS files excluded until upstream fixes; repo
+    // follow-up item.
     ignores: [
       '.next/**',
       'node_modules/**',
       'coverage/**',
       'docs-wip/**',
       '.superpowers/**',
+      'jest.config.js',
+      'next.config.js',
+      'postcss.config.mjs',
+      'count-tokens.js',
+      'eslint.config.mjs',
     ],
   },
   {
@@ -43,6 +66,13 @@ export default [
         version: '19.2.4',
       },
     },
+    rules: {
+      'prefer-const': 'error',
+      'no-console': ['warn', { allow: ['warn', 'error'] }],
+    },
+  },
+  {
+    files: ['**/*.ts', '**/*.tsx'],
     rules: {
       // Leading underscore marks an intentionally-unused binding (destructure
       // exclusion, reserved-for-later param, discarded catch error) — an
@@ -55,8 +85,6 @@ export default [
         destructuredArrayIgnorePattern: '^_',
       }],
       '@typescript-eslint/no-explicit-any': 'warn',
-      'prefer-const': 'error',
-      'no-console': ['warn', { allow: ['warn', 'error'] }],
     },
   },
 ];
